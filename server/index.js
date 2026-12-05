@@ -67,7 +67,12 @@ app.use(globalLimit);
 app.use(express.json({ limit: "3mb" }));
 
 /* ---- 健康检查（Render 探针用；不鉴权）---- */
-app.get("/api/health", (req, res) => res.json({ ok: true, mock: process.env.MOCK === "1" }));
+app.get("/api/health", async (req, res) => {
+  /* 保活友好：轻量 DB 查询，配合外部 ping 让 Render/Neon 免费层不休眠 */
+  try { await require("./db").q("SELECT 1"); }
+  catch (e) { return res.status(503).json({ ok: false, db: false, error: "数据库连接失败" }); }
+  res.json({ ok: true, db: true, mock: process.env.MOCK === "1" });
+});
 
 /* ---- 业务路由 ---- */
 const { router: authRouter, requireAuth } = require("./routes/auth");

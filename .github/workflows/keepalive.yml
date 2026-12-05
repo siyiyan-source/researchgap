@@ -1,0 +1,12 @@
+# 保活：每 4 分钟 ping 后端健康检查（含 DB 查询），防止 Render/Neon 免费层休眠
+# 免费额度：GitHub Actions 公共仓库 2000 分钟/月足够；Render/Neon 不计入休眠判定
+name: keepalive
+on:
+  schedule:
+    - cron: "*/4 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -s -m 30 https://researchgap-ilgx.onrender.com/api/health > /dev/null && echo "pinged $(date)"
