@@ -356,8 +356,10 @@ body:not(.panel-open) .ep-fab{display:inline-flex}
     <div class="auth-tabs"><button class="on" id="authTabL" onclick="authMode('login')">登录</button><button id="authTabR" onclick="authMode('reg')">注册</button></div>
     <label>邮箱</label><input id="email" type="email" placeholder="you@example.com">
     <label>密码</label><input id="password" type="password" placeholder="至少 8 位">
-    <!-- v1.7 评审账号：注册码选填，匹配 REVIEW_CODES 后免 Key 使用平台额度 -->
-    <label>注册码（评审用，选填）</label><input id="reviewCode" type="text" placeholder="评审账号请填入提供的注册码">
+    <!-- v1.7/v1.8 评审账号：注册码选填（仅注册 Tab 显示，初始 hidden=默认登录视图） -->
+    <div id="reviewCodeWrap" class="hidden">
+      <label>注册码（评审用，选填）</label><input id="reviewCode" type="text" placeholder="评审账号请填入提供的注册码">
+    </div>
     <div class="code-hint" id="authHint"></div>
     <button class="btn btn-pri" style="width:100%;justify-content:center" id="authBtn" onclick="doAuth()">登录</button>
     <div class="auth-legal">登录即表示同意 <a onclick="showDoc('privacy')">隐私声明</a> 与 <a onclick="showDoc('terms')">服务条款（示例）</a></div>
@@ -372,7 +374,7 @@ body:not(.panel-open) .ep-fab{display:inline-flex}
     <div class="nav-item" onclick="showDoc('byok')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.6 7.6a2 2 0 1 0 2.83 2.83L21 7.99V2h-5.99l-6.44 6.44"/><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/></svg>帮助与指引</div>
     <div id="sideCur" class="hidden"></div>
     <div class="side-sec">服务说明</div>
-    <div class="quota"><b>ResearchGap 云端版</b><p>分析管线在服务端执行：关闭浏览器任务照跑，重开页面可恢复进度。免费额度计次即将上线。</p></div>
+    <div class="quota"><b>ResearchGap 云端版</b><p>分析管线在服务端执行：关闭浏览器任务照跑，重开页面可恢复进度。</p><p id="quotaSideLine" style="margin-top:4px">普通账号不限次数（自备 DeepSeek Key）</p></div>
     <button class="btn btn-ghost collapse-btn" onclick="toggleSide()" style="justify-content:center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
   </aside>
 
@@ -520,7 +522,7 @@ body:not(.panel-open) .ep-fab{display:inline-flex}
             <tr><th>模型</th><td id="sumModel">未配置</td></tr>
             <tr><th>Key 状态</th><td id="sumKey">未保存</td></tr>
             <tr><th>输出语言</th><td id="sumLang">中文</td></tr>
-            <tr><th>免费额度</th><td id="sumQuota">计次功能即将上线</td></tr>
+            <tr><th>免费额度</th><td id="sumQuota">普通账号不限次数（自备 DeepSeek Key）</td></tr>
           </tbody></table>
         </div>
         <div class="fgroup">
@@ -781,9 +783,14 @@ function enterApp(){
  $("authWrap").classList.add("hidden");$("appFrame").classList.remove("hidden");
  $("avatarBtn").textContent=(AUTH.email||"?").charAt(0).toUpperCase();
  $("crumb").innerHTML="<span>我的研究项目</span>";goProjects();renderNotif();renderQuotaBanner()}
-/* v1.7 评审账号顶栏提示条：locked → 常驻红条（免费次数已用完）；review 未锁定 → 剩余次数；普通账号隐藏 */
+/* v1.7 评审账号顶栏提示条：locked → 常驻红条（免费次数已用完）；review 未锁定 → 剩余次数；普通账号隐藏。
+ * v1.8：侧栏额度行按账号类型区分（评审=剩余次数/已用完；普通=不限次数），清除全部「即将上线」遗留文案 */
 function renderQuotaBanner(){
  const b=$("quotaBanner");if(!b)return;
+ const sl=$("quotaSideLine");
+ if(sl)sl.textContent=!AUTH.token?"":AUTH.isReview
+  ?(AUTH.locked?"免费次数已用完，请联系提供者":"评审账号：免费次数剩余 "+(AUTH.quota==null?"—":AUTH.quota)+" 次")
+  :"普通账号不限次数（自备 DeepSeek Key）";
  if(!AUTH.token||!AUTH.isReview){b.classList.add("hidden");return}
  if(AUTH.locked){
   b.classList.remove("hidden");b.style.background="var(--bad-soft)";b.style.color="var(--bad)";
@@ -795,7 +802,9 @@ function renderQuotaBanner(){
 function authMode(m){authM=m;
  $("authTabL").classList.toggle("on",m==="login");$("authTabR").classList.toggle("on",m==="reg");
  $("authBtn").textContent=m==="login"?"登录":"注册并登录";
- $("authHint").textContent=m==="reg"?"注册即登录：密码至少 8 位，注册后自动进入应用。":""}
+ $("authHint").textContent=m==="reg"?"注册即登录：密码至少 8 位，注册后自动进入应用。":"";
+ /* v1.8：注册码仅注册 Tab 显示（登录不该有邀请码） */
+ const rcw=$("reviewCodeWrap");if(rcw)rcw.classList.toggle("hidden",m!=="reg")}
 async function doAuth(){
  const email=$("email").value.trim(),pwd=$("password").value;
  if(!email){toast("请输入邮箱");return}
@@ -1237,7 +1246,7 @@ function renderSummary(){if(!CURRENT)return;
  $("sumLang").textContent=(CFGKEY.config&&CFGKEY.config.lang)||"中文";
  if(AUTH.isReview)
   $("sumQuota").textContent=AUTH.locked?"已用完（账号已锁定，请联系提供者）":"评审账号 · 剩余 "+(AUTH.quota==null?"—":AUTH.quota)+" 次（启动成功才扣次，失败任务不扣）";
- else $("sumQuota").textContent="计次功能即将上线";
+ else $("sumQuota").textContent="普通账号不限次数（自备 DeepSeek Key）";
  const sb=$("startBtn");if(sb)sb.disabled=!!AUTH.locked}
 /* 发起任务：POST /api/tasks/start（校验在服务端：归属/单活跃任务/文献/Key/锁定） */
 async function startTask(pid,opts){
