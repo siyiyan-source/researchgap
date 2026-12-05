@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>ResearchGap 视觉样板 C · 研究缺口报告（模拟数据 · v0.2 精修版）</title>
+<style>
+:root{
+ --bg:#F7F8FA;--surface:#FFFFFF;--pri:#4338CA;--pri-h:#3730A3;--pri-soft:#EEF2FF;
+ --txt:#172033;--txt2:#64748B;--txt3:#94A3B8;--bd:#E2E8F0;--bd2:#CBD5E1;
+ --ok:#0D9488;--ok-soft:#F0FDFA;--run:#2563EB;
+ --warn:#B45309;--warn-soft:#FFF7ED;--warn-bd:#FDE1C0;--bad:#DC2626;--bad-soft:#FEF2F2;
+ --r-s:6px;--r-m:8px;--r-l:10px;
+ --sh1:0 1px 2px rgba(23,32,51,.05);--sh2:0 4px 14px rgba(23,32,51,.08);
+ --f:"Inter",-apple-system,"PingFang SC","Source Han Sans SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:var(--f)}
+body{background:var(--bg);color:var(--txt);font-size:14px;line-height:1.6}
+button{font-family:var(--f);cursor:pointer}
+.hidden{display:none!important}
+/* ===== 框架（三样板统一） ===== */
+.frame{display:grid;grid-template-columns:236px 1fr;min-height:100vh}
+.side{background:var(--surface);border-right:1px solid var(--bd);display:flex;flex-direction:column;padding:16px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:6px 10px 18px}
+.brand-mark{width:28px;height:28px;border-radius:var(--r-m);background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+.brand-name{font-weight:700;font-size:15px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--r-m);color:var(--txt2);font-size:13.5px;margin-bottom:2px;cursor:pointer;transition:background .12s,color .12s}
+.nav-item:hover{background:var(--bg);color:var(--txt)}
+.nav-item.on{background:var(--pri-soft);color:var(--pri);font-weight:600}
+.nav-item svg{width:16px;height:16px}
+.nav-sub{padding-left:26px;font-size:13px}
+.side-sec{font-size:11px;color:var(--txt3);letter-spacing:.6px;padding:16px 12px 6px}
+.quota{margin-top:auto;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-l);padding:14px}
+.quota b{font-size:13px}
+.quota .bar{height:6px;background:var(--bd);border-radius:99px;margin:10px 0 8px;overflow:hidden}
+.quota .bar i{display:block;height:100%;width:40%;background:var(--pri);border-radius:99px}
+.quota a{font-size:12.5px;color:var(--pri);cursor:pointer;font-weight:600}
+.main{display:flex;flex-direction:column;min-width:0}
+.topbar{height:56px;background:var(--surface);border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;padding:0 28px}
+.crumb{color:var(--txt2);font-size:13.5px;display:flex;align-items:center;gap:8px}
+.crumb b{color:var(--txt);font-weight:600}
+.crumb .sepc{color:var(--bd2)}
+.top-right{display:flex;align-items:center;gap:14px}
+.mock-badge{font-size:11px;color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-bd);padding:3px 10px;border-radius:99px;cursor:default}
+.icon-btn{width:34px;height:34px;border-radius:var(--r-m);border:1px solid transparent;background:none;display:grid;place-items:center;color:var(--txt2);position:relative;transition:all .12s}
+.icon-btn:hover{background:var(--bg);color:var(--txt)}
+.icon-btn .dot{position:absolute;top:6px;right:7px;width:7px;height:7px;border-radius:99px;background:var(--bad);border:1.5px solid #fff}
+.avatar{width:30px;height:30px;border-radius:99px;background:var(--pri-soft);color:var(--pri);display:grid;place-items:center;font-size:12px;font-weight:700}
+/* ===== 三栏工作区（T3-1/2/3/4） ===== */
+.work{display:grid;grid-template-columns:208px minmax(0,1fr);flex:1}
+.work.panel-open{grid-template-columns:208px minmax(0,1fr) 352px}
+@media(min-width:1440px){.work{grid-template-columns:208px minmax(0,1fr) 352px}.work.panel-closed{grid-template-columns:208px minmax(0,1fr)}}
+/* 章节导航 */
+.rnav{border-right:1px solid var(--bd);background:var(--surface);padding:20px 12px}
+.rnav-t{font-size:11px;color:var(--txt3);letter-spacing:.6px;padding:0 10px 8px}
+.rnav-item{padding:8px 10px;border-radius:var(--r-m);font-size:13px;color:var(--txt2);cursor:pointer;display:flex;gap:8px;align-items:center;margin-bottom:2px;transition:background .12s,color .12s}
+.rnav-item:hover{background:var(--bg);color:var(--txt)}
+.rnav-item.on{background:var(--pri-soft);color:var(--pri);font-weight:600}
+.rnav-item .gn{font-size:11px;font-weight:700;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-s);padding:1px 6px;color:var(--txt2);flex-shrink:0}
+.rnav-item.on .gn{background:#fff;border-color:transparent;color:var(--pri)}
+.rnav-item .wtag{font-size:10px;color:var(--warn);background:var(--warn-soft);border-radius:99px;padding:1px 7px;margin-left:auto;white-space:nowrap}
+.rnav-item .ntag{font-size:10px;color:var(--txt3);background:var(--bg);border:1px solid var(--bd);border-radius:99px;padding:1px 7px;margin-left:auto;white-space:nowrap}
+.rnav-item.off{color:var(--txt3);cursor:not-allowed}
+.rnav-item.off:hover{background:none;color:var(--txt3)}
+/* 中栏报告 */
+.report{padding:28px 34px 60px;overflow-y:auto;min-width:0}
+.disc{display:flex;gap:8px;align-items:center;color:var(--txt2);font-size:12.5px;background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-m);padding:8px 14px;margin-bottom:20px}
+.disc svg{width:14px;height:14px;color:var(--warn);flex-shrink:0}
+.report-head{margin-bottom:18px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.report-head h1{font-size:20px;font-weight:700}
+.report-head .meta{color:var(--txt2);font-size:12.5px;margin-top:4px}
+.panel-toggle{font-size:12.5px;font-weight:600;color:var(--pri);background:var(--pri-soft);border:1px solid transparent;border-radius:99px;padding:6px 14px}
+.panel-toggle:hover{border-color:var(--pri)}
+/* T3-5：统计自适应 */
+.ovg{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:24px}
+@media(min-width:1440px){.ovg{grid-template-columns:repeat(4,1fr)}}
+.ov{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:14px 16px}
+.ov .n{font-size:22px;font-weight:700}
+.ov .l{color:var(--txt2);font-size:12px;margin-top:2px}
+.ov.hl .n{color:var(--pri)}
+/* 缺口卡 */
+.gap{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:22px 24px;margin-bottom:16px;scroll-margin-top:16px;transition:border-color .12s,box-shadow .12s}
+.gap:hover{border-color:var(--bd2);box-shadow:var(--sh1)}
+.gap.sel{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}
+.gap.weak{border-left:3px solid var(--warn)}
+.gap-top{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.gnum{font-size:11px;font-weight:700;background:var(--pri-soft);color:var(--pri);border-radius:var(--r-s);padding:3px 8px;flex-shrink:0}
+.gweak{font-size:11px;font-weight:600;color:var(--warn);background:var(--warn-soft);border-radius:99px;padding:3px 10px}
+.gap h3{font-size:15.5px;font-weight:600;line-height:1.5}
+.gap .concl{color:var(--txt);font-size:13.5px;margin:8px 0 14px}
+/* T3-9：篇数格子图 */
+.evline{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.cells{display:flex;gap:4px;flex-wrap:wrap}
+.cell{width:14px;height:14px;border-radius:4px}
+.cell.s{background:var(--ok)}
+.cell.c{background:#EA9A3D}
+.evline .lbl{font-size:12px;color:var(--txt2)}
+/* 锚点 */
+.rep-note{font-size:11.5px;color:var(--txt3);margin:0 0 8px;display:flex;align-items:center;gap:6px}
+.rep-note svg{width:12px;height:12px;flex-shrink:0}
+.anchor{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--bd);border-radius:var(--r-m);margin-bottom:8px;cursor:pointer;font-size:12.5px;color:var(--txt2);transition:all .12s}
+.anchor:hover{border-color:var(--pri);color:var(--txt);background:var(--pri-soft)}
+.anchor svg{width:14px;height:14px;flex-shrink:0}
+.anchor .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.anchor .y{font-size:11px;color:var(--txt3)}
+.dot{width:8px;height:8px;border-radius:99px;flex-shrink:0}
+.dot.s{background:var(--ok)}
+.dot.c{background:#EA9A3D}
+.ctag{font-size:10px;font-weight:600;color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-bd);border-radius:99px;padding:1px 7px;white-space:nowrap}
+/* 右侧证据面板 */
+.epanel{border-left:1px solid var(--bd);background:var(--surface);padding:20px 22px 30px;overflow-y:auto;display:none}
+.work.panel-open .epanel{display:block}
+.epanel-t{font-size:11px;color:var(--txt3);letter-spacing:.6px;margin-bottom:14px}
+.e-title{font-size:15px;font-weight:700;line-height:1.5;margin-bottom:6px}
+.e-sub{font-size:12px;color:var(--txt2);margin-bottom:16px}
+.e-sec{font-size:12px;color:var(--txt3);letter-spacing:.4px;margin:16px 0 8px;font-weight:600}
+.cite{background:var(--bg);border-left:3px solid var(--pri);border-radius:0 var(--r-m) var(--r-m) 0;padding:12px 14px;margin-bottom:10px}
+.cite.contra{border-left-color:#EA9A3D}
+.cite .q{font-size:13px;color:var(--txt);line-height:1.75}
+.cite .src{font-size:11.5px;color:var(--txt3);margin-top:6px}
+.cite .src b{color:var(--txt2);font-weight:500}
+.e-tagline{font-size:11px;color:var(--txt3);margin-top:14px;display:flex;gap:6px;align-items:flex-start}
+.e-tagline svg{width:12px;height:12px;flex-shrink:0;margin-top:2px}
+.ask{margin-top:22px;border-top:1px solid var(--bd);padding-top:18px}
+.ask-t{font-size:13px;font-weight:600;margin-bottom:8px}
+.ask textarea{width:100%;border:1px solid var(--bd);border-radius:var(--r-m);padding:10px 12px;font-size:13px;min-height:64px;resize:vertical;font-family:var(--f)}
+.ask textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--pri-soft)}
+.ask .btn{margin-top:8px}
+.ask-ans{background:var(--bg);border-radius:var(--r-m);padding:12px 14px;font-size:12.5px;color:var(--txt);margin-top:12px;line-height:1.7}
+.ask-ans b{font-size:11px;color:var(--txt3);display:block;margin-bottom:6px;letter-spacing:.4px}
+.btn{display:inline-flex;align-items:center;gap:7px;border-radius:var(--r-m);font-size:13px;font-weight:600;padding:8px 14px;border:1px solid transparent;transition:all .12s}
+.btn-sec{background:var(--surface);color:var(--txt);border-color:var(--bd2)}.btn-sec:hover{border-color:var(--txt3)}
+.btn:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+/* 折叠时的悬浮入口 */
+.ep-fab{position:fixed;right:24px;bottom:24px;z-index:30;display:none}
+body:not(.panel-open) .ep-fab{display:inline-flex}
+.fab-btn{font-size:12.5px;font-weight:600;color:#fff;background:var(--pri);border:none;border-radius:99px;padding:9px 18px;box-shadow:var(--sh2)}
+.fab-btn:hover{background:var(--pri-h)}
+.toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:#172033;color:#fff;padding:10px 18px;border-radius:var(--r-m);font-size:13px;z-index:99;box-shadow:var(--sh2)}
+</style>
+</head>
+<body>
+<div class="frame">
+  <aside class="side">
+    <div class="brand"><div class="brand-mark">RG</div><div class="brand-name">ResearchGap</div></div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/></svg>我的研究项目</div>
+    <div class="side-sec">当前项目</div>
+    <div class="nav-item nav-sub">文献库</div>
+    <div class="nav-item nav-sub">分析任务</div>
+    <div class="nav-item on nav-sub">分析结果</div>
+    <div class="quota"><b>免费版 · 2 / 5 次</b><div class="bar"><i></i></div><a onclick="toast('订阅说明（原型示例）')">升级专业版 →</a></div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="crumb"><span>我的研究项目</span><span class="sepc">/</span><b>知识图谱在职业教育中的应用调研</b><span class="sepc">/</span><span>研究缺口报告</span></div>
+      <div class="top-right"><span class="mock-badge" title="原型内全部引用与结论均为模拟数据">模拟数据</span><button class="icon-btn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a6 6 0 0 0-4 10.5V17h8v-3.5A6 6 0 0 0 12 3Z"/><path d="M9 21h6"/></svg><span class="dot"></span></button><div class="avatar">研</div></div>
+    </div>
+
+    <div class="work" id="work">
+      <nav class="rnav">
+        <div class="rnav-t">报告章节</div>
+        <div class="rnav-item on" id="nv0" onclick="scrollTo('sec0')"><span class="gn">◈</span>分析概览</div>
+        <div class="rnav-item" id="nv1" onclick="scrollTo('sec1')"><span class="gn">G1</span>知识图谱效果实证<span class="wtag">矛盾 1</span></div>
+        <div class="rnav-item" id="nv2" onclick="scrollTo('sec2')"><span class="gn">G2</span>LLM 路径缺受控实验</div>
+        <div class="rnav-item" id="nv3" onclick="scrollTo('sec3')"><span class="gn">G3</span>EDM 在 TVET 覆盖稀疏</div>
+        <div class="rnav-item" id="nv4" onclick="scrollTo('sec4')"><span class="gn">G4</span>提示词策略覆盖薄弱<span class="wtag">弱证据</span></div>
+        <div class="rnav-item off" onclick="toast('该章节属于后续批次实施，样板内未开放')"><span class="gn">T</span>候选选题清单<span class="ntag">未开放</span></div>
+        <div class="rnav-item off" onclick="toast('该章节属于后续批次实施，样板内未开放')"><span class="gn">M</span>主题图谱<span class="ntag">未开放</span></div>
+      </nav>
+
+      <main class="report" id="report">
+        <div class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>以下结论由 AI 基于本项目 8 篇文献生成，仅供研究参考、需人工核实；每条结论的文献依据可在证据面板查看。</div>
+
+        <div class="report-head" id="sec0">
+          <div><h1>研究缺口报告</h1><div class="meta">输出语言：中文 · 完成于 2026-12-01 09:41 · 模型：gpt-4o（用户 Key，模拟）</div></div>
+          <button class="panel-toggle" id="ptToggle" onclick="togglePanel()">收起证据面板 →</button>
+        </div>
+
+        <div class="ovg">
+          <div class="ov hl"><div class="n">8</div><div class="l">分析文献</div></div>
+          <div class="ov"><div class="n">4</div><div class="l">研究缺口</div></div>
+          <div class="ov"><div class="n" style="color:var(--ok)">3</div><div class="l">强证据缺口</div></div>
+          <div class="ov"><div class="n" style="color:var(--warn)">1</div><div class="l">弱证据缺口</div></div>
+        </div>
+
+        <div id="gaps"></div>
+      </main>
+
+      <aside class="epanel" id="epanel">
+        <div class="epanel-t">证据详情</div>
+        <div id="epBody"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<div class="ep-fab"><button class="fab-btn" onclick="togglePanel()">证据详情 ◂</button></div>
+
+<script>
+/* ===== 模拟数据（与原型 v0.2 一致；不新增文献） ===== */
+const PAPERS=[
+ ["The Role of Knowledge Graphs in Vocational Education Curricula",2023,"英文","…few studies evaluate learner outcomes in vocational settings.（第 4 节）"],
+ ["基于知识图谱的课程知识点关联研究",2022,"中文","「…缺乏对教学效果的实证检验。」（结论段）"],
+ ["LLM-assisted Curriculum Design: A Systematic Review",2024,"英文","Evidence on learning gains remains thin.（摘要）"],
+ ["Large Language Models for Personalized Learning Paths",2024,"英文","Most studies lack controlled experiments.（讨论节）"],
+ ["职业教育数字化转型中的学习者画像研究",2023,"中文","「…缺少画像与教学干预联动的实证。」（引言）"],
+ ["Prompt Strategies for Educational Chatbots",2025,"英文","Few works examine vocational contexts.（相关工作节）"],
+ ["A Survey on Educational Data Mining in TVET",2022,"英文","EDM in TVET is underexplored compared with K-12 and higher ed.（摘要）"],
+ ["学习分析与职业教育质量评价的融合路径",2024,"中文","「…未报告实际部署与效果数据。」（方法节）"]
+];
+/* rep=代表性支持文献；contra=矛盾证据（来源=语料内既有文献） */
+const GAPS=[
+ {num:"G1",title:"知识图谱用于职业教育缺少「学习效果实证」",
+  concl:"8 篇文献中 6 篇止步于图谱/画像构建，仅 1 篇涉及效果评估且非职业教育语境；文献间存在矛盾信号：LLM 综述（2024）声称收益显著但自述无受控实验支撑。",
+  good:6,bad:1,weak:false,rep:[0,1],contra:[2],
+  detail:"该缺口由「构建多、验证少」的模式化分布支撑：职业教育侧文献（2022/2023）与 LLM 综述（2024）各自独立地承认缺少效果验证，交叉印证缺口成立。矛盾点：综述的显著收益结论缺乏实验背书（即该综述自身）。"},
+ {num:"G2",title:"LLM 个性化学习路径缺乏受控实验验证",
+  concl:"三篇 LLM 文献一致指出 controlled experiments 缺失；两篇职业教育文献从领域侧印证「干预联动实证不足」，两线证据交叉指向同一缺口。",
+  good:5,bad:0,weak:false,rep:[2,3,5],contra:[],
+  detail:"三篇 2024–2025 文献自述证据单薄；领域侧画像/融合路径文献未报告干预数据。该缺口证据一致性高，无矛盾记录。"},
+ {num:"G3",title:"教育数据挖掘（EDM）在 TVET 领域覆盖稀疏",
+  concl:"TVET 综述直接陈述覆盖稀疏；国内文献未使用 EDM 方法，构成方法空白。",
+  good:4,bad:0,weak:false,rep:[6,4],contra:[],
+  detail:"综述性陈述 + 方法空白双重证据：既有「覆盖面」的直接陈述，又有「本批文献无一采用 EDM」的分布证据。"},
+ {num:"G4",title:"提示词策略在职业教育场景的覆盖薄弱",
+  concl:"仅 1 篇文献直接研究提示词策略；语料中 LLM 综述间接覆盖职教相邻语境，与「完全未覆盖」相矛盾，故判定为覆盖薄弱而非空白。证据薄弱，建议谨慎采用或补充检索。",
+  good:1,bad:1,weak:true,rep:[5],contra:[3],
+  detail:"支持：Prompt Strategies（2025）明确指出职业教育场景缺乏提示词研究。矛盾（间接）：LLM 综述（2024）覆盖职教相邻语境的提示词应用，说明并非完全空白。两者结合得出「覆盖薄弱但非空白」，且证据量不足，列为弱证据。"}
+];
+/* ===== 渲染缺口卡 ===== */
+document.getElementById("gaps").innerHTML=GAPS.map((g,i)=>{
+ const cells='<span class="cells" title="证据构成（按篇数）：支持 '+g.good+' · 矛盾 '+g.bad+'">'
+  +Array.from({length:g.good},()=>'<span class="cell s"></span>').join("")
+  +Array.from({length:g.bad},()=>'<span class="cell c"></span>').join("")+'</span>';
+ const repNote=`<div class="rep-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>下列为代表性文献 ${g.rep.length+g.contra.length} 篇｜全部证据：支持 ${g.good} 篇 · 矛盾 ${g.bad} 处${g.contra.length?"（矛盾来源见琥珀标记）":""}</div>`;
+ const anchors=[
+  ...g.rep.map(pi=>`<div class="anchor" onclick="event.stopPropagation();selectAnchor(${i},${pi},this)">
+   <span class="dot s" title="支持证据"></span>
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+   <span class="t">${PAPERS[pi][0]}</span><span class="y">${PAPERS[pi][1]}</span></div>`),
+  ...g.contra.map(pi=>`<div class="anchor" onclick="event.stopPropagation();selectAnchor(${i},${pi},this)">
+   <span class="dot c" title="矛盾证据"></span>
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+   <span class="t">${PAPERS[pi][0]}</span><span class="ctag">${g.weak?"间接矛盾":"矛盾"}证据</span><span class="y">${PAPERS[pi][1]}</span></div>`)
+ ].join("");
+ return `<div class="gap ${g.weak?"weak":""}" id="sec${i+1}" onclick="selectGap(${i},this)">
+  <div class="gap-top"><span class="gnum">${g.num}</span><h3>${g.title}</h3>${g.weak?'<span class="gweak">弱证据</span>':""}</div>
+  <div class="concl">${g.concl}</div>
+  <div class="evline">${cells}<span class="lbl">证据构成（按篇数）：支持 <b style="color:var(--ok)">${g.good}</b> · 矛盾 <b style="color:#B45309">${g.bad}</b>${g.weak?' · <span class="gweak">弱证据，建议谨慎</span>':""}</span></div>
+  ${repNote}${anchors}
+ </div>`}).join("");
+/* ===== 联动 ===== */
+let selGap=0;
+function selectGap(i,card){selGap=i;
+ document.querySelectorAll(".gap").forEach(x=>x.classList.remove("sel"));
+ card.classList.add("sel");
+ document.querySelectorAll(".anchor").forEach(a=>a.classList.remove("sel"));
+ document.querySelectorAll(".rnav-item").forEach((n,ni)=>n.classList.toggle("on",ni===i+1));
+ renderGapPanel(i,null)}
+function selectAnchor(gi,pi,el){event.stopPropagation();
+ document.querySelectorAll(".anchor").forEach(a=>a.classList.remove("sel"));el.classList.add("sel");
+ selGap=gi;
+ document.querySelectorAll(".gap").forEach(x=>x.classList.remove("sel"));
+ document.getElementById("sec"+(gi+1)).classList.add("sel");
+ document.querySelectorAll(".rnav-item").forEach((n,ni)=>n.classList.toggle("on",ni===gi+1));
+ renderGapPanel(gi,pi)}
+function renderGapPanel(gi,focusPi){const g=GAPS[gi],p=document.getElementById("epBody");
+ const citeHtml=g.rep.map(pi=>citeBlock(pi,"s",false)).join("")+g.contra.map(pi=>citeBlock(pi,"c",true)).join("");
+ function citeBlock(pi,kind,contra){const hl=focusPi===pi;
+  return `<div class="cite ${contra?"contra":""}" style="${hl?"outline:2px solid var(--pri);outline-offset:2px;border-radius:0 var(--r-m) var(--r-m) 0":""}">
+   <div class="q">${PAPERS[pi][3]}</div>
+   <div class="src"><b>${PAPERS[pi][0]}</b>（${PAPERS[pi][1]}，${PAPERS[pi][2]}）· 模拟原文 · <b style="color:${contra?"#B45309":"var(--ok)"}">${contra?"矛盾证据"+(g.weak?"（间接）":""):"支持证据"}</b></div></div>`}
+ const fp=focusPi!=null?PAPERS[focusPi]:null;
+ p.innerHTML=`${fp?`<div class="e-title">${fp[0]}</div><div class="e-sub">${fp[1]} · ${fp[2]} · 类型：文献依据（模拟原文）</div>`:""}
+  <div class="e-title" style="font-size:13.5px">${g.num} · ${g.title}</div>
+  <div class="e-sub">证据构成：支持 ${g.good} 篇 · 矛盾 ${g.bad} 处${g.weak?" · 判定为弱证据":""}（代表性文献 ${g.rep.length+g.contra.length} 篇）</div>
+  <div class="e-sec">推理依据（AI 分析，模拟）</div>
+  <p style="font-size:12.5px;color:var(--txt2);line-height:1.75">${g.detail}</p>
+  <div class="e-sec">文献引用（代表 + 矛盾来源）</div>
+  ${citeHtml}
+  <div class="e-tagline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>带「模拟原文」标记的引用为原型演示数据；正式版将引用解析后的真实原文片段。全部支持证据共 ${g.good} 篇，此处展示代表性文献。</div>
+  <div class="ask"><div class="ask-t">对这条结论追问（回答限定于其支撑文献范围）</div>
+   <textarea id="askInput" placeholder="例如：为什么判定这里是研究缺口？">${fp?"为什么引用这篇文献？":""}</textarea>
+   <button class="btn btn-sec" onclick="ask()">提问（模拟回答）</button>
+   <div id="askAns"></div></div>`}
+function ask(){const g=GAPS[selGap];
+ document.getElementById("askAns").innerHTML=`<div class="ask-ans"><b>AI 回答 · 限定范围（模拟）</b>${g.detail}<br><br>依据：${[...g.rep,...g.contra].map(pi=>"《"+PAPERS[pi][0]+"》").join("、")}。以上内容仅供研究参考，需人工核实。</div>`}
+/* ===== 面板折叠（T3-4） ===== */
+const work=document.getElementById("work");
+function syncBody(){document.body.classList.toggle("panel-open",work.classList.contains("panel-open"))}
+function applyDefault(){if(window.innerWidth>=1440){work.classList.add("panel-open")}syncBody();syncToggleText()}
+function togglePanel(){work.classList.toggle("panel-open");work.classList.toggle("panel-closed");syncBody();syncToggleText()}
+function syncToggleText(){const open=work.classList.contains("panel-open");
+ document.getElementById("ptToggle").textContent=open?"收起证据面板 →":"展开证据面板 ←"}
+document.getElementById("ptToggle").addEventListener("click",togglePanel);
+applyDefault();
+/* ===== 章节导航滚动同步（T3-10） ===== */
+const secs=[0,1,2,3,4].map(i=>document.getElementById("sec"+i));
+function setNav(i){document.querySelectorAll(".rnav-item").forEach((n,ni)=>{if(ni<=4)n.classList.toggle("on",ni===i)})}
+const io=new IntersectionObserver(es=>{
+ es.forEach(e=>{if(e.isIntersecting){const idx=secs.indexOf(e.target);if(idx>=0)setNav(idx)}})
+},{rootMargin:"-20% 0px -60% 0px"});
+secs.forEach(s=>io.observe(s));
+function scrollTo(id){document.getElementById(id).scrollIntoView({behavior:"smooth",block:"start"})}
+function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
+/* 默认选中 G1 */
+selectGap(0,document.getElementById("sec1"));
+setNav(1);
+</script>
+</body>
+</html>

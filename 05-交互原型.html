@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ResearchGap · 从文献中发现研究缺口（交互原型 · 模拟数据）</title>
+<style>
+/* ================= Design Tokens（三样板合并 v0.3） ================= */
+:root{
+ --bg:#F7F8FA;--surface:#FFFFFF;--pri:#4338CA;--pri-h:#3730A3;--pri-soft:#EEF2FF;
+ --txt:#172033;--txt2:#64748B;--txt3:#94A3B8;--bd:#E2E8F0;--bd2:#CBD5E1;
+ --ok:#0D9488;--ok-soft:#F0FDFA;--run:#2563EB;--run-soft:#EFF6FF;
+ --warn:#B45309;--warn-soft:#FFF7ED;--warn-bd:#FDE1C0;--bad:#DC2626;--bad-soft:#FEF2F2;
+ --r-s:6px;--r-m:8px;--r-l:10px;
+ --sh1:0 1px 2px rgba(23,32,51,.05);--sh2:0 4px 14px rgba(23,32,51,.08);
+ --f:"Inter",-apple-system,"PingFang SC","Source Han Sans SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:var(--f)}
+body{background:var(--bg);color:var(--txt);font-size:14px;line-height:1.6}
+button{font-family:var(--f);cursor:pointer}
+.hidden{display:none!important}
+/* ================= 公共组件 ================= */
+.btn{display:inline-flex;align-items:center;gap:7px;border-radius:var(--r-m);font-size:13.5px;font-weight:600;padding:9px 16px;border:1px solid transparent;transition:all .12s}
+.btn svg{width:15px;height:15px}
+.btn-pri{background:var(--pri);color:#fff}.btn-pri:hover{background:var(--pri-h)}
+.btn-sec{background:var(--surface);color:var(--txt);border-color:var(--bd2)}.btn-sec:hover{border-color:var(--txt3);background:var(--bg)}
+.btn-ghost{background:none;color:var(--txt2)}.btn-ghost:hover{color:var(--txt);background:var(--bg)}
+.btn-danger{background:var(--surface);color:var(--bad);border-color:#FCA5A5}.btn-danger:hover{background:var(--bad-soft)}
+.btn.small{padding:6px 12px;font-size:12.5px}
+.btn:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn .impl-tag{font-size:10px;font-weight:600;color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-bd);border-radius:99px;padding:1px 8px;margin-left:4px}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.badge i{width:6px;height:6px;border-radius:99px;display:block}
+.bg-done{background:var(--ok-soft);color:var(--ok)}.bg-done i{background:var(--ok)}
+.bg-run{background:var(--run-soft);color:var(--run)}.bg-run i{background:var(--run)}
+.bg-idle{background:var(--bg);color:var(--txt2);border:1px solid var(--bd)}.bg-idle i{background:var(--txt3)}
+.modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:var(--surface);border-radius:var(--r-l);max-width:520px;width:100%;max-height:85vh;overflow:auto;padding:22px;box-shadow:var(--sh2)}
+.modal h3{font-size:16px;margin-bottom:10px}
+.modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:#172033;color:#fff;padding:10px 18px;border-radius:var(--r-m);font-size:13px;z-index:99;box-shadow:var(--sh2);max-width:70%}
+input,select,textarea{width:100%;border:1px solid var(--bd);border-radius:var(--r-m);padding:9px 12px;font-size:13.5px;margin:4px 0;color:var(--txt);background:var(--surface);transition:border-color .12s,box-shadow .12s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--pri-soft)}
+input:disabled,textarea:disabled{background:var(--bg);color:var(--txt3)}
+label{font-size:12.5px;color:var(--txt2)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--txt3);font-weight:500;text-align:left;padding:10px 14px;border-bottom:1px solid var(--bd);font-size:12px;letter-spacing:.3px;white-space:nowrap}
+td{padding:10px 14px;border-bottom:1px solid var(--bd);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+/* ================= 框架 ================= */
+.frame{display:grid;grid-template-columns:236px 1fr;min-height:100vh}
+.frame.collapsed{grid-template-columns:64px 1fr}
+.side{background:var(--surface);border-right:1px solid var(--bd);display:flex;flex-direction:column;padding:16px 12px;transition:all .15s}
+.brand{display:flex;align-items:center;gap:10px;padding:6px 10px 18px}
+.brand-mark{width:28px;height:28px;border-radius:var(--r-m);background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;flex-shrink:0}
+.brand-name{font-weight:700;font-size:15px;letter-spacing:.2px;white-space:nowrap}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--r-m);color:var(--txt2);font-size:13.5px;margin-bottom:2px;cursor:pointer;transition:background .12s,color .12s;white-space:nowrap;overflow:hidden}
+.nav-item:hover{background:var(--bg);color:var(--txt)}
+.nav-item.on{background:var(--pri-soft);color:var(--pri);font-weight:600}
+.nav-item svg{width:16px;height:16px;flex-shrink:0}
+.side-sec{font-size:11px;color:var(--txt3);letter-spacing:.6px;padding:16px 12px 6px;white-space:nowrap}
+.quota{margin-top:auto;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-l);padding:14px;overflow:hidden}
+.quota b{font-size:13px;white-space:nowrap}
+.quota .bar{height:6px;background:var(--bd);border-radius:99px;margin:10px 0 8px;overflow:hidden}
+.quota .bar i{display:block;height:100%;background:var(--pri);border-radius:99px}
+.quota a{font-size:12.5px;color:var(--pri);cursor:pointer;font-weight:600;white-space:nowrap}
+.collapse-btn{margin-top:8px}
+.main{display:flex;flex-direction:column;min-width:0;height:100vh}
+.topbar{height:56px;background:var(--surface);border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;padding:0 28px;gap:16px;flex-shrink:0}
+.crumb{color:var(--txt2);font-size:13.5px;display:flex;align-items:center;gap:8px}
+.crumb b{color:var(--txt);font-weight:600}
+.crumb .sepc{color:var(--bd2)}
+.top-right{display:flex;align-items:center;gap:14px}
+.mock-badge{font-size:11px;color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-bd);padding:3px 10px;border-radius:99px;cursor:default;white-space:nowrap}
+.icon-btn{width:34px;height:34px;border-radius:var(--r-m);border:1px solid transparent;background:none;display:grid;place-items:center;color:var(--txt2);position:relative;transition:all .12s;flex-shrink:0}
+.icon-btn:hover{background:var(--bg);color:var(--txt)}
+.icon-btn .dot{position:absolute;top:6px;right:7px;width:7px;height:7px;border-radius:99px;background:var(--bad);border:1.5px solid #fff}
+.avatar{width:30px;height:30px;border-radius:99px;background:var(--pri-soft);color:var(--pri);display:grid;place-items:center;font-size:12px;font-weight:700;cursor:pointer}
+.page{padding:28px 36px 60px;flex:1;overflow-y:auto;width:100%;max-width:1280px;margin:0 auto}
+.page.full{max-width:none}
+/* ================= 登录页（双栏） ================= */
+.auth{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr);min-height:100vh}
+.auth-brand{background:linear-gradient(160deg,#312E81 0%,#4338CA 60%,#4F46E5 100%);color:#fff;padding:56px 64px;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.auth-brand::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.14) 1px,transparent 1px);background-size:26px 26px;pointer-events:none}
+.auth-brand .bmark{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.16);display:grid;place-items:center;font-weight:700;font-size:18px;margin-bottom:auto}
+.auth-brand h1{font-size:30px;font-weight:700;line-height:1.4;margin:28px 0 12px;letter-spacing:.5px}
+.auth-brand .sub{font-size:14.5px;color:#C7D2FE;max-width:420px}
+.auth-points{margin-top:34px;display:flex;flex-direction:column;gap:16px}
+.auth-point{display:flex;gap:12px;align-items:flex-start;font-size:13.5px;color:#E0E7FF}
+.auth-point svg{width:16px;height:16px;flex-shrink:0;margin-top:3px;color:#A5B4FC}
+.auth-brand .foot{margin-top:auto;font-size:12px;color:#818CF8}
+.auth-form{background:var(--surface);display:flex;flex-direction:column;justify-content:center;padding:48px 56px}
+.auth-form .mhead{display:flex;align-items:center;gap:10px;margin-bottom:26px}
+.auth-form .mhead span{font-weight:700;font-size:16px}
+.auth-tabs{display:inline-flex;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-m);padding:3px;gap:2px;margin-bottom:18px}
+.auth-tabs button{border:none;background:none;padding:7px 22px;border-radius:var(--r-s);font-size:13px;color:var(--txt2);font-weight:500}
+.auth-tabs button.on{background:var(--surface);color:var(--pri);font-weight:600;box-shadow:var(--sh1)}
+.auth-form .row{display:flex;gap:10px;align-items:center}
+.auth-form .row input{flex:1}
+.code-hint{font-size:12px;color:var(--run);margin:2px 0 8px;min-height:18px}
+.auth-guest{text-align:center;margin-top:14px}
+.auth-guest a{color:var(--pri);cursor:pointer;font-size:13px;font-weight:600}
+.auth-legal{margin-top:26px;font-size:12px;color:var(--txt3);text-align:center}
+.auth-legal a{color:var(--txt2);cursor:pointer}
+@media(max-width:1100px){.auth{grid-template-columns:1fr}.auth-brand{display:none}}
+/* ================= 项目空间 ================= */
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:26px;gap:16px;flex-wrap:wrap}
+.page-head h1{font-size:22px;font-weight:700;letter-spacing:.2px}
+.page-head .desc{color:var(--txt2);font-size:13.5px;margin-top:4px}
+.proj-grid{display:grid;grid-template-columns:1fr;gap:18px}
+@media(min-width:1100px){.proj-grid{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:1440px){.proj-grid{grid-template-columns:repeat(3,1fr)}}
+.proj{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:22px;display:flex;flex-direction:column;gap:14px;transition:box-shadow .15s,border-color .15s,transform .15s}
+.proj:hover{box-shadow:var(--sh2);border-color:var(--bd2);transform:translateY(-1px)}
+.proj-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.p-title{font-size:15.5px;font-weight:600;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.p-title:hover{color:var(--pri)}
+.meta{color:var(--txt2);font-size:12.5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.meta .sep{color:var(--bd2)}
+.stat-row{display:flex;align-items:center;background:var(--bg);border-radius:var(--r-m);padding:12px 18px}
+.stat{flex:1}
+.stat b{font-size:20px;font-weight:700;line-height:1.2}
+.stat span{display:block;font-size:11px;color:var(--txt2);margin-top:2px}
+.stat-div{width:1px;height:30px;background:var(--bd);margin:0 18px}
+.progress{height:6px;background:var(--bd);border-radius:99px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--run);border-radius:99px;transition:width .3s}
+.phase{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--run);font-weight:500}
+.phase svg{width:13px;height:13px}
+.steps-mini{display:flex;align-items:center;background:var(--bg);border-radius:var(--r-m);padding:12px 14px}
+.sm{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--txt3)}
+.sm-n{width:20px;height:20px;border-radius:99px;border:1.5px solid var(--bd2);display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--txt3);background:var(--surface);flex-shrink:0}
+.sm.on{color:var(--pri);font-weight:600}
+.sm.on .sm-n{background:var(--pri);border-color:var(--pri);color:#fff}
+.sm.ok{color:var(--ok)}
+.sm.ok .sm-n{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.sm-line{flex:1;height:1.5px;background:var(--bd);margin:0 8px;min-width:14px}
+.proj-foot{display:flex;justify-content:space-between;align-items:center;margin-top:2px}
+.more-wrap{position:relative}
+.icon-btn.more{opacity:.4}
+.proj:hover .icon-btn.more{opacity:1}
+.icon-btn.more:hover{opacity:1;background:var(--bg)}
+.more-menu,.pt-menu,.avatar-menu{position:absolute;background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-m);box-shadow:var(--sh2);padding:6px;z-index:20}
+.more-menu{right:0;top:36px;min-width:150px}
+.avatar-menu{right:0;top:40px;min-width:140px}
+.more-menu div,.pt-menu div,.avatar-menu div{padding:8px 12px;font-size:13px;border-radius:var(--r-s);cursor:pointer;color:var(--txt);white-space:nowrap}
+.more-menu div:hover,.pt-menu div:hover,.avatar-menu div:hover{background:var(--bg)}
+.more-menu div.dz{color:var(--bad)}
+.more-menu div:hover.dz{background:var(--bad-soft)}
+.empty{background:var(--surface);border:1px dashed var(--bd2);border-radius:var(--r-l);padding:64px 24px;text-align:center}
+.empty svg{width:44px;height:44px;color:var(--txt3);margin-bottom:14px}
+.empty b{display:block;font-size:15px;margin-bottom:6px}
+.empty p{color:var(--txt2);font-size:13px;margin-bottom:18px}
+/* ================= 配置工作区（批次 2） ================= */
+.stepper{display:flex;align-items:center;margin:6px 0 22px}
+.step{display:flex;align-items:center;gap:10px}
+.step-n{width:26px;height:26px;border-radius:99px;display:grid;place-items:center;font-size:12.5px;font-weight:700;border:1.5px solid var(--bd2);color:var(--txt2);background:var(--surface)}
+.step.on .step-n{background:var(--pri);border-color:var(--pri);color:#fff}
+.step.done .step-n{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.step-t{font-size:13.5px;color:var(--txt2);font-weight:500}
+.step.on .step-t{color:var(--pri);font-weight:600}
+.step-line{flex:1;height:1.5px;background:var(--bd);margin:0 14px;min-width:36px}
+.seg{display:inline-flex;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-m);padding:3px;gap:2px;margin-bottom:16px}
+.seg button{border:none;background:none;padding:7px 16px;border-radius:var(--r-s);font-size:13px;color:var(--txt2);font-weight:500}
+.seg button.on{background:var(--surface);color:var(--pri);font-weight:600;box-shadow:var(--sh1)}
+.drop{border:1.5px dashed var(--bd2);border-radius:var(--r-l);background:var(--surface);padding:36px;text-align:center;transition:border-color .15s,background .15s;cursor:pointer}
+.drop:hover{border-color:var(--pri)}
+.drop.drag{border-color:var(--pri);background:var(--pri-soft)}
+.drop svg{width:34px;height:34px;color:var(--txt3);margin-bottom:12px}
+.drop b{display:block;font-size:14.5px;margin-bottom:5px}
+.drop.drag b{color:var(--pri)}
+.drop .hint{color:var(--txt2);font-size:12.5px}
+.limits{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.limit{font-size:11.5px;color:var(--txt2);background:var(--surface);border:1px solid var(--bd);border-radius:99px;padding:3px 10px}
+.panel{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);overflow:hidden;margin-top:20px}
+.panel-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--bd)}
+.panel-head b{font-size:14px}
+.panel-head .cnt{color:var(--txt2);font-weight:400;font-size:13px;margin-left:6px}
+.t-title{max-width:430px;font-weight:500;color:var(--txt);cursor:pointer;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.t-title:hover{color:var(--pri)}
+tr.detail-row td{background:var(--bg);padding:12px 18px 14px 58px}
+.detail-grid{display:flex;gap:24px;flex-wrap:wrap;font-size:12.5px;color:var(--txt2)}
+.detail-grid b{color:var(--txt);font-weight:600}
+.src{font-size:12px;color:var(--txt2)}
+.row-del{opacity:0;border:none;background:none;color:var(--txt3);width:28px;height:28px;border-radius:var(--r-s);display:grid;place-items:center}
+tr.main-row:hover .row-del{opacity:1}
+.row-del:hover{color:var(--bad);background:var(--bad-soft)}
+.footbar{display:flex;justify-content:space-between;align-items:center;margin-top:20px}
+.fgroup{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:20px 22px;margin-bottom:14px}
+.fgroup h3{font-size:14.5px;margin-bottom:10px}
+.fgroup .hint{color:var(--txt2);font-size:12.5px;margin-bottom:8px}
+.conn{border-radius:var(--r-m);padding:10px 14px;font-size:13px;margin-top:10px}
+.conn.ok{background:var(--ok-soft);border:1px solid #99F6E4;color:#115E59}
+.conn.err{background:var(--bad-soft);border:1px solid #FECACA;color:#991B1B}
+.conn.wait{background:var(--bg);border:1px solid var(--bd);color:var(--txt2)}
+.opt-card{border:1.5px solid var(--bd);border-radius:var(--r-l);padding:16px 18px;cursor:pointer;transition:all .12s;margin-bottom:10px}
+.opt-card:hover{border-color:var(--bd2)}
+.opt-card.on{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri);background:var(--pri-soft)}
+.opt-card b{font-size:14px;display:block;margin-bottom:4px}
+.opt-card p{font-size:12.5px;color:var(--txt2)}
+.opt-card.on p{color:#3730A3}
+.keymask{display:flex;gap:8px;align-items:center}
+.keymask input{flex:1}
+.summary td th,.summary th{width:130px;color:var(--txt2);font-weight:500}
+/* ================= 结果页（批次 4） ================= */
+#page-results{padding:0;max-width:none;overflow:hidden}
+.work{display:grid;grid-template-columns:208px minmax(0,1fr);flex:1;min-height:0}
+.work.panel-open{grid-template-columns:208px minmax(0,1fr) 352px}
+@media(min-width:1440px){.work{grid-template-columns:208px minmax(0,1fr) 352px}.work.panel-closed{grid-template-columns:208px minmax(0,1fr)}}
+.res-tabs{display:flex;gap:6px;padding:14px 34px 0;background:var(--surface);border-bottom:1px solid var(--bd)}
+.rnav{grid-column:1;border-right:1px solid var(--bd);background:var(--surface);padding:20px 12px;overflow-y:auto}
+.report{grid-column:2}
+.work.panel-open .report{grid-column:2}
+.epanel{grid-column:3}
+.rnav-t{font-size:11px;color:var(--txt3);letter-spacing:.6px;padding:0 10px 8px}
+.rnav-item{padding:8px 10px;border-radius:var(--r-m);font-size:13px;color:var(--txt2);cursor:pointer;display:flex;gap:8px;align-items:center;margin-bottom:2px;transition:background .12s,color .12s}
+.rnav-item:hover{background:var(--bg);color:var(--txt)}
+.rnav-item.on{background:var(--pri-soft);color:var(--pri);font-weight:600}
+.rnav-item .gn{font-size:11px;font-weight:700;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-s);padding:1px 6px;color:var(--txt2);flex-shrink:0}
+.rnav-item.on .gn{background:#fff;border-color:transparent;color:var(--pri)}
+.rnav-item .wtag{font-size:10px;color:var(--warn);background:var(--warn-soft);border-radius:99px;padding:1px 7px;margin-left:auto;white-space:nowrap}
+.report{padding:24px 34px 60px;overflow-y:auto;min-width:0}
+.disc{display:flex;gap:8px;align-items:center;color:var(--txt2);font-size:12.5px;background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-m);padding:8px 14px;margin-bottom:20px}
+.disc svg{width:14px;height:14px;color:var(--warn);flex-shrink:0}
+.report-head{margin-bottom:18px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.report-head h1{font-size:20px;font-weight:700}
+.report-head .meta{color:var(--txt2);font-size:12.5px;margin-top:4px}
+.panel-toggle{font-size:12.5px;font-weight:600;color:var(--pri);background:var(--pri-soft);border:1px solid transparent;border-radius:99px;padding:6px 14px}
+.panel-toggle:hover{border-color:var(--pri)}
+.ovg{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:24px}
+@media(min-width:1440px){.ovg{grid-template-columns:repeat(4,1fr)}}
+.ov{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:14px 16px}
+.ov .n{font-size:22px;font-weight:700}
+.ov .l{color:var(--txt2);font-size:12px;margin-top:2px}
+.ov.hl .n{color:var(--pri)}
+.gap{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:22px 24px;margin-bottom:16px;scroll-margin-top:16px;cursor:pointer;transition:border-color .12s,box-shadow .12s}
+.gap:hover{border-color:var(--bd2);box-shadow:var(--sh1)}
+.gap.sel{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}
+.gap.weak{border-left:3px solid var(--warn)}
+.gap-top{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.gnum{font-size:11px;font-weight:700;background:var(--pri-soft);color:var(--pri);border-radius:var(--r-s);padding:3px 8px;flex-shrink:0}
+.gweak{font-size:11px;font-weight:600;color:var(--warn);background:var(--warn-soft);border-radius:99px;padding:3px 10px}
+.gap h3{font-size:15.5px;font-weight:600;line-height:1.5}
+.gap .concl{color:var(--txt);font-size:13.5px;margin:8px 0 14px}
+.evline{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.cells{display:flex;gap:4px;flex-wrap:wrap}
+.cell{width:14px;height:14px;border-radius:4px}
+.cell.s{background:var(--ok)}
+.cell.c{background:#EA9A3D}
+.evline .lbl{font-size:12px;color:var(--txt2)}
+.rep-note{font-size:11.5px;color:var(--txt3);margin:0 0 8px;display:flex;align-items:center;gap:6px}
+.rep-note svg{width:12px;height:12px;flex-shrink:0}
+.anchor{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--bd);border-radius:var(--r-m);margin-bottom:8px;cursor:pointer;font-size:12.5px;color:var(--txt2);transition:all .12s}
+.anchor:hover{border-color:var(--pri);color:var(--txt);background:var(--pri-soft)}
+.anchor svg{width:14px;height:14px;flex-shrink:0}
+.anchor .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.anchor .y{font-size:11px;color:var(--txt3)}
+.dot{width:8px;height:8px;border-radius:99px;flex-shrink:0}
+.dot.s{background:var(--ok)}
+.dot.c{background:#EA9A3D}
+.ctag{font-size:10px;font-weight:600;color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-bd);border-radius:99px;padding:1px 7px;white-space:nowrap}
+.epanel{border-left:1px solid var(--bd);background:var(--surface);padding:20px 22px 30px;overflow-y:auto;display:none}
+.work.panel-open .epanel{display:block}
+.epanel-t{font-size:11px;color:var(--txt3);letter-spacing:.6px;margin-bottom:14px}
+.e-title{font-size:15px;font-weight:700;line-height:1.5;margin-bottom:6px}
+.e-sub{font-size:12px;color:var(--txt2);margin-bottom:16px}
+.e-sec{font-size:12px;color:var(--txt3);letter-spacing:.4px;margin:16px 0 8px;font-weight:600}
+.cite{background:var(--bg);border-left:3px solid var(--pri);border-radius:0 var(--r-m) var(--r-m) 0;padding:12px 14px;margin-bottom:10px}
+.cite.contra{border-left-color:#EA9A3D}
+.cite .q{font-size:13px;color:var(--txt);line-height:1.75}
+.cite .src{font-size:11.5px;color:var(--txt3);margin-top:6px}
+.cite .src b{color:var(--txt2);font-weight:500}
+.e-tagline{font-size:11px;color:var(--txt3);margin-top:14px;display:flex;gap:6px;align-items:flex-start}
+.e-tagline svg{width:12px;height:12px;flex-shrink:0;margin-top:2px}
+.ask{margin-top:22px;border-top:1px solid var(--bd);padding-top:18px}
+.ask-t{font-size:13px;font-weight:600;margin-bottom:8px}
+.ask textarea{width:100%;border:1px solid var(--bd);border-radius:var(--r-m);padding:10px 12px;font-size:13px;min-height:64px;resize:vertical}
+.ask textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--pri-soft)}
+.ask-ans{background:var(--bg);border-radius:var(--r-m);padding:12px 14px;font-size:12.5px;color:var(--txt);margin-top:12px;line-height:1.7}
+.ask-ans b{font-size:11px;color:var(--txt3);display:block;margin-bottom:6px;letter-spacing:.4px}
+.ep-fab{position:fixed;right:24px;bottom:24px;z-index:30;display:none}
+body:not(.panel-open) .ep-fab{display:inline-flex}
+.fab-btn{font-size:12.5px;font-weight:600;color:#fff;background:var(--pri);border:none;border-radius:99px;padding:9px 18px;box-shadow:var(--sh2)}
+.fab-btn:hover{background:var(--pri-h)}
+.tab{padding:8px 16px;cursor:pointer;border-radius:var(--r-m) var(--r-m) 0 0;color:var(--txt2);font-size:13.5px}
+.tab.on{color:var(--pri);font-weight:600;border-bottom:3px solid var(--pri);margin-bottom:-1px}
+.topic{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:22px 24px;margin-bottom:16px}
+.topic h3{font-size:15.5px;margin-bottom:4px}
+.rq{background:var(--pri-soft);border-left:3px solid var(--pri);border-radius:0 var(--r-m) var(--r-m) 0;padding:12px 16px;margin:12px 0;font-size:13.5px;color:#3730A3;font-weight:500}
+.map-tools{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center}
+.map-tools .legend{font-size:11.5px;color:var(--txt2);background:var(--surface);border:1px solid var(--bd);border-radius:99px;padding:3px 10px}
+#mapSvg{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);cursor:grab;user-select:none}
+#mapSvg.grabbing{cursor:grabbing}
+/* ================= 分析工作台（批次 3） ================= */
+.run-phase{display:flex;align-items:center;margin-bottom:14px}
+.run-stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.rstat{font-size:12px;color:var(--txt2);background:var(--bg);border:1px solid var(--bd);border-radius:99px;padding:3px 12px}
+.rstat b{color:var(--txt)}
+tr.row-fail td{background:var(--warn-soft)}
+.paused-bar{background:var(--warn-soft);border:1px solid var(--warn-bd);color:var(--warn);border-radius:var(--r-m);padding:10px 14px;font-size:13px;margin:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.guide-card{background:var(--pri-soft);border:1px solid #C7D2FE;border-radius:var(--r-l);padding:16px 20px;margin:12px 0}
+.guide-card b{font-size:13.5px}
+.guide-card p{font-size:12.5px;color:#3730A3;margin:6px 0 10px}
+.ckpt-table td{padding:7px 10px;font-size:12.5px}
+/* ================= 通知面板 / 原型工具 ================= */
+.notif-item{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--bd);padding:8px 0;font-size:13px}
+.notif-item .t{color:var(--txt3);white-space:nowrap}
+.proto-tools{position:fixed;right:20px;bottom:20px;z-index:30}
+.pt-btn{font-size:12px;padding:7px 14px;background:var(--surface);border:1px solid var(--bd);color:var(--txt2);border-radius:99px;box-shadow:var(--sh1)}
+.pt-btn:hover{color:var(--txt);border-color:var(--bd2)}
+.pt-menu{right:0;bottom:40px;min-width:210px}
+</style>
+</head>
+<body>
+
+<!-- ================= 登录/注册（双栏品牌页） ================= -->
+<div id="authWrap" class="auth">
+  <div class="auth-brand">
+    <div class="bmark">RG</div>
+    <h1>从文献中，发现<br>尚未被回答的研究问题。</h1>
+    <div class="sub">ResearchGap 帮助研究生把一批文献变成研究缺口与候选选题——每条结论都可溯源到原文。</div>
+    <div class="auth-points">
+      <div class="auth-point"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3l4 4 4-4h3a2 2 0 0 0 2-2Z"/></svg>上传 ≤50 篇 PDF / 题录 / 摘要，三种方式建立文献库</div>
+      <div class="auth-point"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/></svg>AI 逐篇提炼、主题聚类，推导研究缺口与候选选题</div>
+      <div class="auth-point"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>每条结论附支撑文献锚点，可回查原文，可追问</div>
+    </div>
+    <div class="foot">交互原型 · 全部数据为模拟数据</div>
+  </div>
+  <div class="auth-form">
+    <div class="mhead"><div class="brand-mark">RG</div><span>ResearchGap</span></div>
+    <div class="auth-tabs"><button class="on" id="authTabL" onclick="authMode('login')">登录</button><button id="authTabR" onclick="authMode('reg')">注册</button></div>
+    <label>邮箱</label><input id="email" type="email" placeholder="you@example.com">
+    <div class="row"><input id="code" placeholder="验证码" style="flex:1"><button class="btn btn-sec" onclick="sendCode()">发送验证码</button></div>
+    <div class="code-hint" id="codeHint"></div>
+    <button class="btn btn-pri" style="width:100%;justify-content:center" id="authBtn" onclick="doAuth()">登录</button>
+    <div class="auth-guest"><a onclick="quickDemo()">游客快速体验（原型专用，跳过验证码）</a></div>
+    <div class="auth-legal">登录即表示同意 <a onclick="showDoc('privacy')">隐私声明</a> 与 <a onclick="showDoc('terms')">服务条款（原型示例）</a></div>
+  </div>
+</div>
+
+<!-- ================= 应用框架 ================= -->
+<div id="appFrame" class="frame hidden">
+  <aside class="side" id="sideNav">
+    <div class="brand"><div class="brand-mark">RG</div><div class="brand-name">ResearchGap</div></div>
+    <div class="nav-item on" onclick="goProjects()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/></svg>我的研究项目</div>
+    <div class="nav-item" onclick="showDoc('byok')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.6 7.6a2 2 0 1 0 2.83 2.83L21 7.99V2h-5.99l-6.44 6.44"/><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/></svg>帮助与指引</div>
+    <div id="sideCur" class="hidden"></div>
+    <div class="side-sec">本月分析额度</div>
+    <div class="quota"><b id="quotaSide"></b><div class="bar"><i id="quotaBar"></i></div><a onclick="openModal('subModal')">升级专业版 →</a></div>
+    <button class="btn btn-ghost collapse-btn" onclick="toggleSide()" style="justify-content:center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="crumb" id="crumb"><span>我的研究项目</span></div>
+      <div class="top-right">
+        <span class="mock-badge" title="原型内全部文献、引用与分析结果均为模拟数据">模拟数据</span>
+        <button class="icon-btn" title="通知" onclick="openNotif()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a6 6 0 0 0-4 10.5V17h8v-3.5A6 6 0 0 0 12 3Z"/><path d="M9 21h6"/></svg><span class="dot hidden" id="bellDot">0</span></button>
+        <div class="avatar" id="avatarBtn" onclick="toggleAvatarMenu(event)">研</div>
+      </div>
+    </div>
+
+    <!-- 项目空间 -->
+    <div id="page-projects" class="page hidden">
+      <div class="page-head">
+        <div><h1>我的研究项目</h1><div class="desc">每个项目对应一个课题：建立文献库 → AI 分析 → 获得缺口报告与候选选题。</div></div>
+        <button class="btn btn-pri" onclick="openModal('newProjModal')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新建项目</button>
+      </div>
+      <div id="projGrid" class="proj-grid"></div>
+      <div id="projEmpty" class="empty hidden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+        <b>还没有研究项目</b>
+        <p>新建一个项目，导入你收集的一批文献（≤50 篇），AI 将帮你找出研究缺口并推导候选选题。</p>
+        <button class="btn btn-pri" onclick="openModal('newProjModal')">＋ 新建第一个项目</button>
+      </div>
+    </div>
+
+    <!-- 配置工作区（批次 2）：文献库 → 模型配置 → 启动分析 -->
+    <div id="page-config" class="page hidden">
+      <div class="stepper">
+        <div class="step on" id="st1"><div class="step-n">1</div><div class="step-t">添加文献</div></div>
+        <div class="step-line"></div>
+        <div class="step" id="st2"><div class="step-n">2</div><div class="step-t">模型配置</div></div>
+        <div class="step-line"></div>
+        <div class="step" id="st3"><div class="step-n">3</div><div class="step-t">启动分析</div></div>
+      </div>
+      <div class="page-head"><div><h1 id="cfgTitle">添加文献</h1><div class="desc" id="cfgDesc"></div></div></div>
+
+      <!-- 阶段 1：文献库 -->
+      <div id="cfg1">
+        <div class="seg" id="litSeg">
+          <button class="on" onclick="segTab(this,'pdf')">上传 PDF 文件</button>
+          <button onclick="segTab(this,'bib')">DOI / BibTeX 题录</button>
+          <button onclick="segTab(this,'abs')">粘贴摘要文本</button>
+        </div>
+        <div id="pane-pdf">
+          <div class="drop" id="dropZone" onclick="document.getElementById('fileInput').click()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3"/><path d="m6 11 6-6 6 6"/><path d="M19 21H5a2 2 0 0 1-2-2v-3"/></svg>
+            <b id="dropTitle">拖拽 PDF 文件到此处，或点击选择文件</b>
+            <div class="hint">支持多选。导入后仅建立清单并记录文件名与大小，正式分析时在服务端解析，解析完成后立即删除原文。</div>
+            <input type="file" id="fileInput" accept=".pdf" multiple style="display:none" onchange="handleFiles(this.files)">
+          </div>
+          <div class="limits"><span class="limit">单批 ≤ 50 篇</span><span class="limit">单篇 ≤ 50 MB</span><span class="limit">仅支持 PDF</span><span class="limit">加密 PDF 将被拒收</span></div>
+        </div>
+        <div id="pane-bib" class="fgroup hidden">
+          <h3>粘贴 DOI 列表或 BibTeX 条目</h3>
+          <div class="hint">每行一条 DOI，或整段 BibTeX。原型按行生成模拟题录；正式版将经 Semantic Scholar / OpenAlex 抓取标题与摘要。</div>
+          <textarea id="bibInput" placeholder="10.1234/example.2025&#10;10.5678/example.2024"></textarea>
+          <button class="btn btn-sec" style="margin-top:10px" onclick="importBib()">解析并加入清单</button>
+        </div>
+        <div id="pane-abs" class="fgroup hidden">
+          <h3>粘贴「标题 + 摘要」文本</h3>
+          <div class="hint">第一行为标题，其后为摘要；多条文献用空行分隔。适合无法获取 PDF、仅有文摘的情况。</div>
+          <textarea id="absInput" placeholder="大语言模型在本科编程教学中的应用综述&#10;摘要：本文系统梳理了……"></textarea>
+          <button class="btn btn-sec" style="margin-top:10px" onclick="importAbs()">加入清单</button>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><b>文献清单</b><span class="cnt" id="cnt">0 / 50 篇</span></div>
+          <button class="btn btn-danger" onclick="askClear()">清空全部</button></div>
+          <table><thead><tr><th style="width:44px">#</th><th>标题 / 文件名</th><th style="width:100px">来源类型</th><th style="width:64px">语种</th><th style="width:88px">大小</th><th style="width:110px">状态</th><th style="width:44px"></th></tr></thead><tbody id="tbody"></tbody></table>
+        </div>
+        <div class="footbar">
+          <div style="color:var(--txt2);font-size:12.5px">导入仅建立清单，不触发解析；正式解析发生在「启动分析」之后。</div>
+          <button class="btn btn-pri" onclick="cfgStage(2)">下一步：模型配置 →</button>
+        </div>
+      </div>
+
+      <!-- 阶段 2：模型配置 -->
+      <div id="cfg2" class="hidden" style="max-width:720px">
+        <div class="fgroup">
+          <h3>模型服务商与接口</h3>
+          <div class="hint">BYOK：分析费用由你自己的 API Key 承担，平台不代收。</div>
+          <label>接口地址</label>
+          <select id="apiBase" onchange="document.getElementById('customBaseWrap').classList.toggle('hidden',this.value!=='custom')">
+            <option value="https://api.openai.com/v1">OpenAI 官方</option>
+            <option value="https://api.deepseek.com/v1">DeepSeek</option>
+            <option value="https://api.moonshot.cn/v1">Kimi（月之暗面）</option>
+            <option value="custom">自定义（OpenAI 兼容）</option>
+          </select>
+          <div id="customBaseWrap" class="hidden"><label>自定义接口地址</label><input id="customBase" placeholder="https://your-proxy.example.com/v1"></div>
+          <label>模型名称</label><input id="model" value="gpt-4o-mini">
+        </div>
+        <div class="fgroup">
+          <h3>API Key</h3>
+          <div class="keymask"><input id="apikey" type="password" placeholder="sk-..."><button class="btn btn-sec small" onclick="toggleKeyMask()" id="maskBtn">显示</button></div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn btn-sec" onclick="testConn()">测试连接</button>
+            <button class="btn btn-ghost" onclick="showDoc('byok')">如何申请 API Key？</button>
+            <button class="btn btn-danger" onclick="delKey()" id="delKeyBtn" disabled>删除 Key</button>
+          </div>
+          <div id="connResult"></div>
+        </div>
+        <div class="fgroup">
+          <h3>报告输出语言</h3>
+          <div class="row"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="lang" value="中文" checked style="width:auto">中文报告</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="lang" value="英文" style="width:auto">English Report</label></div>
+        </div>
+        <div class="footbar"><button class="btn btn-ghost" onclick="cfgStage(1)">← 返回添加文献</button>
+        <button class="btn btn-pri" onclick="cfgStage(3)">下一步：启动分析 →</button></div>
+      </div>
+
+      <!-- 阶段 3：启动分析 -->
+      <div id="cfg3" class="hidden" style="max-width:760px">
+        <div class="fgroup">
+          <h3>分析前确认</h3>
+          <table class="summary"><tbody>
+            <tr><th>文献数量</th><td id="sumPapers">0 篇</td></tr>
+            <tr><th>预估 token 消耗</th><td id="sumToken">—</td></tr>
+            <tr><th>预估耗时</th><td id="sumTime">—</td></tr>
+            <tr><th>模型</th><td id="sumModel">未配置</td></tr>
+            <tr><th>Key 状态</th><td id="sumKey">未测试</td></tr>
+            <tr><th>输出语言</th><td id="sumLang">中文</td></tr>
+            <tr><th>本月额度</th><td id="sumQuota">—</td></tr>
+          </tbody></table>
+        </div>
+        <div class="fgroup">
+          <h3>确认点模式</h3>
+          <div class="opt-card on" id="optAuto" onclick="pickCkpt('auto')"><b>默认：自动通过确认点</b><p>解析完成与聚类完成后自动继续，全程无需值守；完成后通知你。适合赶时间。</p></div>
+          <div class="opt-card" id="optStep" onclick="pickCkpt('step')"><b>逐步确认</b><p>解析后、聚类后各暂停一次，由你核对再继续；等待期间时间线冻结。适合想仔细核查的场合。</p></div>
+        </div>
+        <div class="note" style="background:var(--pri-soft);border:1px solid #C7D2FE;color:#3730A3;border-radius:var(--r-m);padding:10px 14px;font-size:13px">启动后任务在服务端执行，可以关闭浏览器，随时回来查看进度。PDF 解析完成后即从服务端删除，云端仅保留题录与分析结果。</div>
+        <button class="btn btn-pri" style="width:100%;justify-content:center;padding:12px" id="startBtn" onclick="startAnalysis()">启动分析</button>
+      </div>
+    </div>
+
+    <!-- 分析工作台（批次 3） -->
+    <div id="page-run" class="page full hidden">
+      <div class="row" style="justify-content:space-between;margin-bottom:14px">
+        <button class="btn btn-ghost" onclick="goProjects()">← 返回项目列表</button>
+        <span style="color:var(--txt2);font-size:12.5px">关闭浏览器不影响任务，随时回来查看 · <button class="btn btn-ghost small" id="speedBtn" onclick="toggleSpeed()">原型加速：×1</button></span>
+      </div>
+      <div class="page-head" style="margin-bottom:16px"><div><h1 id="runTitle">分析进行中</h1><div class="desc" id="runSub"></div></div></div>
+      <div class="fgroup">
+        <div class="run-phase" id="runTimeline"></div>
+        <div class="progress"><i id="runBar" style="width:0%"></i></div>
+        <div class="row" style="justify-content:space-between;margin-top:8px"><span id="runPhase" style="font-weight:600">准备中…</span><span id="runTimer" style="color:var(--txt3);font-size:12px"></span></div>
+        <div class="run-stats" id="runStats"></div>
+      </div>
+      <div id="ckptNote" class="guide-card hidden"></div>
+      <div id="pausedBar" class="paused-bar hidden"><b>任务已暂停</b><span>（逐步确认模式）：时间线已冻结，正在等待你完成确认点操作。</span><button class="btn btn-pri small" onclick="resumeCkpt()">返回确认点</button></div>
+      <div id="guideCard" class="guide-card hidden"><b>👋 第一次使用？系统刚刚完成了这些事：</b>
+        <p>① 逐篇解析文献，提取标题、摘要与要点；② 解析失败的篇目自动降级为「题录模式」（仅用标题+摘要参与分析），已标黄；③ 你的 PDF 原文已在解析后删除。点击任意一行可查看解析结果。</p>
+        <button class="btn btn-sec small" onclick="$('guideCard').classList.add('hidden')">我知道了</button></div>
+      <div class="panel">
+        <div class="panel-head"><b>逐篇进度</b><span class="cnt" id="runCount"></span></div>
+        <table><thead><tr><th style="width:44px">#</th><th>文献</th><th style="width:110px">阶段</th><th style="width:110px">状态</th><th>说明</th></tr></thead><tbody id="runBody"></tbody></table>
+      </div>
+      <div id="runDoneWrap" class="hidden" style="text-align:center;margin:20px">
+        <button class="btn btn-pri" style="font-size:15px;padding:12px 28px" onclick="openResults(CURRENT.id)">查看分析结果</button>
+        <div style="margin-top:10px"><button class="btn btn-ghost" onclick="goProjects()">返回项目列表</button></div>
+      </div>
+    </div>
+
+    <!-- 结果页（批次 4） -->
+    <div id="page-results" class="page hidden" style="display:flex;flex-direction:column">
+      <div class="res-tabs">
+        <div class="tab on" id="rt1" onclick="resTab(1)">缺口报告</div>
+        <div class="tab" id="rt2" onclick="resTab(2)">候选选题</div>
+        <div class="tab" id="rt3" onclick="resTab(3)">主题图谱</div>
+      </div>
+      <div class="work" id="resWork">
+        <nav class="rnav" id="rnav"></nav>
+        <main class="report" id="report"></main>
+        <aside class="epanel" id="epanel">
+          <div class="epanel-t">证据详情</div>
+          <div id="epBody"></div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="ep-fab"><button class="fab-btn" onclick="toggleResPanel()">证据详情 ◂</button></div>
+
+<!-- ================= 弹窗 ================= -->
+<div id="newProjModal" class="modal-mask hidden"><div class="modal">
+  <h3>新建项目</h3>
+  <label>项目名称</label><input id="projName" placeholder="例如：知识图谱在职业教育中的应用调研">
+  <div class="acts"><button class="btn btn-sec" onclick="closeModal()">取消</button><button class="btn btn-pri" onclick="createProj()">创建</button></div>
+</div></div>
+
+<div id="notifModal" class="modal-mask hidden"><div class="modal">
+  <h3>通知中心</h3>
+  <div id="notifList"></div>
+  <div class="acts"><button class="btn btn-sec" onclick="closeModal()">关闭</button></div>
+</div></div>
+
+<div id="subModal" class="modal-mask hidden"><div class="modal">
+  <h3 id="subTitle">升级专业版</h3>
+  <p id="subMsg" style="color:var(--txt2);font-size:13px">免费版每月 5 次完整分析（不结转）。订阅后放宽限额：</p>
+  <table style="margin:12px 0"><thead><tr><th>套餐</th><th>限额</th><th>价格（模拟）</th></tr></thead>
+  <tbody><tr><td>免费版</td><td>5 次 / 自然月</td><td>¥0</td></tr>
+  <tr><td><b>专业版</b></td><td>50 次 / 自然月</td><td>¥29 / 月</td></tr></tbody></table>
+  <div class="acts"><button class="btn btn-sec" onclick="closeModal()">暂不订阅</button><button class="btn btn-pri" onclick="mockPay()">模拟支付 ¥29</button></div>
+</div></div>
+
+<div id="ckpt1Modal" class="modal-mask hidden"><div class="modal">
+  <h3>确认点 ①：解析结果核对</h3>
+  <p style="color:var(--txt2);font-size:13px;margin-bottom:10px">系统已完成逐篇解析。解析成功的文献提取了要点；失败篇已降级为题录模式。请核对：</p>
+  <table class="ckpt-table"><thead><tr><th style="width:44px">#</th><th>文献</th><th>解析结果</th></tr></thead><tbody id="ckpt1Body"></tbody></table>
+  <div class="acts"><button class="btn btn-sec" id="ckpt1Back" onclick="confirmCkpt(true)">回看清单</button><button class="btn btn-pri" onclick="confirmCkpt(false)">确认，进入主题聚类</button></div>
+</div></div>
+
+<div id="ckpt2Modal" class="modal-mask hidden"><div class="modal">
+  <h3>确认点 ②：主题聚类核对</h3>
+  <div id="ckpt2Body"></div>
+  <div class="acts"><button class="btn btn-pri" onclick="confirmCkpt2()">确认，开始缺口推导</button></div>
+</div></div>
+
+<div id="clearModal" class="modal-mask hidden"><div class="modal">
+  <h3>清空全部文献？</h3><p id="clearMsg" style="color:var(--txt2);font-size:13px"></p>
+  <div class="acts"><button class="btn btn-sec" onclick="closeModal()">取消</button><button class="btn btn-danger" onclick="doClear()">确认清空</button></div>
+</div></div>
+
+<div id="docModal" class="modal-mask hidden"><div class="modal"><div id="docBody"></div>
+  <div class="acts"><button class="btn btn-sec" onclick="closeModal()">关闭</button></div>
+</div></div>
+
+<!-- 原型工具（统一） -->
+<div class="proto-tools">
+  <button class="pt-btn" onclick="togglePT(event)">原型工具 ▾</button>
+  <div class="pt-menu hidden" id="ptMenu">
+    <div onclick="loadDemoProjects()">载入演示项目（三态示例）</div>
+    <div onclick="addMockLit()">为当前项目添加 8 篇模拟文献</div>
+    <div onclick="toast('原型内全部文献、引用与分析结果均为模拟数据，不解析任何真实文献内容')">关于模拟数据</div>
+  </div>
+</div>
+
+<script>
+/* ================= 状态 ================= */
+let S=JSON.parse(localStorage.getItem("rg_proto")||"null")||{user:null,projects:[],seq:1,quotaUsed:0,quotaMonth:"2026-12",subscribed:false,notified:[],seenGuide:false};
+function save(){localStorage.setItem("rg_proto",JSON.stringify(S))}
+function $(id){return document.getElementById(id)}
+function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
+function openModal(id){$(id).classList.remove("hidden")}
+function closeModal(){document.querySelectorAll(".modal-mask").forEach(m=>m.classList.add("hidden"))}
+function showPage(name){["projects"].forEach(p=>$("page-"+p)?.classList.toggle("hidden",p!==name));
+ if(name==="projects")renderProjects()}
+function goProjects(){CURRENT=null;if(runLoop)clearTimeout(runLoop);document.body.classList.remove("panel-open");document.querySelectorAll(".page").forEach(p=>p.classList.add("hidden"));
+ $("page-projects").classList.remove("hidden");$("sideCur")?.classList.add("hidden");
+ renderProjects();$("crumb").innerHTML="<span>我的研究项目</span>"}
+
+/* ================= 登录 ================= */
+let sentCode=null,authM="login";
+function authMode(m){authM=m;$("authTabL").classList.toggle("on",m==="login");$("authTabR").classList.toggle("on",m==="reg");$("authBtn").textContent=m==="login"?"登录":"注册并登录"}
+function sendCode(){const e=$("email").value.trim();
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){toast("请输入有效邮箱地址");return}
+ sentCode="888888";$("codeHint").textContent="（原型模拟）验证码已发送至 "+e+"，验证码：888888，10 分钟内有效";toast("验证码已发送（模拟）：888888")}
+function doAuth(){const e=$("email").value.trim();
+ if(!e){toast("请输入邮箱");return}
+ if(!sentCode){toast("请先发送验证码");return}
+ if($("code").value.trim()!==sentCode){toast("验证码错误或已过期（模拟码 888888）");return}
+ S.user=e;save();enterApp()}
+function quickDemo(){S.user="demo@example.com";save();enterApp();toast("已进入游客体验模式")}
+function enterApp(){$("authWrap").classList.add("hidden");$("appFrame").classList.remove("hidden");
+ $("crumb").innerHTML="<span>我的研究项目</span>";goProjects();renderQuota();renderNotif()}
+function logout(){S.user=null;save();$("appFrame").classList.add("hidden");$("authWrap").classList.remove("hidden");closeModal()}
+
+/* ================= 通知 ================= */
+function pushNotify(text){S.notified.unshift({text,time:new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}),read:false});save();renderNotif()}
+function renderNotif(){const unread=S.notified.filter(n=>!n.read).length;
+ $("bellDot").classList.toggle("hidden",!unread);$("bellDot").textContent=unread;
+ $("notifList").innerHTML=S.notified.length?S.notified.map(n=>`<div class="notif-item"><span>${n.read?"":"🔵 "}${n.text}</span><span class="t">${n.time}</span></div>`).join(""):'<p style="color:var(--txt3);font-size:13px">暂无通知</p>'}
+function openNotif(){S.notified.forEach(n=>n.read=true);save();renderNotif();openModal("notifModal")}
+
+/* ================= 额度与订阅 ================= */
+function renderQuota(){const limit=S.subscribed?50:5,remain=Math.max(0,limit-S.quotaUsed);
+ $("quotaSide").textContent=(S.subscribed?"专业版":"免费版")+" · "+S.quotaUsed+" / "+limit+" 次";
+ $("quotaBar").style.width=Math.min(100,S.quotaUsed/limit*100)+"%"}
+function mockPay(){S.subscribed=true;save();closeModal();renderQuota();toast("支付成功（模拟）：本月限额已放宽至 50 次")}
+
+/* ================= 项目 ================= */
+function createProj(){const n=$("projName").value.trim();if(!n){toast("请输入项目名称");return}
+ if(S.projects.some(p=>p.name===n)){toast("已存在同名项目");return}
+ S.projects.push({id:S.seq++,name:n,papers:[],task:null});save();closeModal();renderProjects();toast("项目已创建")}
+function taskState(p){const t=p.task;if(!t)return null;
+ if(t.done)return{phase:"done",pct:100,phaseText:"分析完成",doneCount:t.n,failIdx:[]};
+ const step=1200/Math.max(1,Math.min(t.accel,50));
+ const pausedExtra=t.pausedAt?(Date.now()-t.pausedAt):(t.pausedMs||0);
+ const el=Date.now()-t.start-pausedExtra;
+ const doneCount=Math.min(t.n,Math.max(0,Math.floor(el/step)));
+ const failIdx=[2,5].filter(i=>i<t.n);
+ let phase,pct,phaseText;
+ if(el>=t.n*step+7000/Math.max(1,Math.min(t.accel,50))){phase="infer";pct=95;phaseText="缺口推导中"}
+ else if(el>=t.n*step+3000/Math.max(1,Math.min(t.accel,50))){phase="cluster";pct=80;phaseText="主题聚类中"}
+ else if(el>=t.n*step){phase="parsed";pct=60;phaseText="等待确认点①"}
+ else{phase="parse";pct=Math.round(60*doneCount/t.n);phaseText="解析中 "+doneCount+"/"+t.n}
+ return{phase,pct,phaseText,doneCount,failIdx,el,step,
+  parseEnd:t.start+pausedExtra+t.n*step,
+  clusterEnd:t.start+pausedExtra+t.n*step+3000/Math.max(1,Math.min(t.accel,50)),
+  inferEnd:t.start+pausedExtra+t.n*step+7000/Math.max(1,Math.min(t.accel,50))}}
+function projectState(p){
+ if(p.task&&p.task.done)return"done";
+ if(p.task)return"running";
+ return"idle"}
+function renderProjects(){const grid=$("projGrid"),empty=$("projEmpty");
+ if(!S.projects.length){grid.innerHTML="";grid.classList.add("hidden");empty.classList.remove("hidden");return}
+ grid.classList.remove("hidden");empty.classList.add("hidden");
+ grid.innerHTML=S.projects.map(p=>{
+  const st=projectState(p);let mid="",foot="",badge="";
+  const moreBtn=`<div class="more-wrap"><button class="icon-btn more" title="更多操作" onclick="toggleMenu(event,this)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></div>`;
+  if(st==="done"){
+   const rs=p.results||p.demoStats;
+   const stats=rs?`<div class="stat-row"><div class="stat"><b>${rs.gaps}</b><span>研究缺口</span></div><div class="stat-div"></div><div class="stat"><b>${rs.topics}</b><span>候选选题</span></div></div>`:"";
+   badge='<span class="badge bg-done"><i></i>已完成</span>';
+   mid=stats+`<div class="meta">${p.papers.length} 篇文献<span class="sep">·</span>更新于今天</div>`;
+   foot=`<button class="btn btn-pri" onclick="openResults(${p.id})">查看分析结果</button>`+moreBtn}
+  else if(st==="running"){
+   const t=taskState(p);
+   badge=`<span class="badge bg-run"><i></i>分析中 ${t.pct}%</span>`;
+   mid=`<div class="progress"><i style="width:${t.pct}%"></i></div>
+    <div class="meta"><span class="phase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>${t.phaseText}</span></div>`;
+   foot=`<button class="btn btn-sec" onclick="openRun(${p.id})">查看进度</button>`+moreBtn}
+  else{
+   const step=p.papers.length?1:0;
+   const sm=(n,label,cls)=>`<div class="sm ${cls}"><span class="sm-n">${n}</span>${label}</div>`;
+   const cls1=step===0?"on":"",cls2=p.papers.length?(S.keyConfig?"ok":"on"):"",cls3=(p.papers.length&&S.keyConfig)?"on":"";
+   badge='<span class="badge bg-idle"><i></i>待配置</span>';
+   mid=`<div class="steps-mini">${sm(1,"导入文献",cls1)}<div class="sm-line"></div>${sm(2,"配置模型",cls2)}<div class="sm-line"></div>${sm(3,"启动分析",cls3)}</div>
+    <div class="meta">${p.papers.length} 篇文献<span class="sep">·</span>${p.papers.length?"下一步：模型配置":"从导入第一批文献开始"}</div>`;
+   foot=`<button class="btn btn-pri" onclick="openConfig(${p.id},1)">开始配置</button>`+moreBtn}
+  return `<div class="proj"><div class="proj-top"><h3 class="p-title" title="${p.name}">${p.name}</h3>${badge}</div>${mid}<div class="proj-foot">${foot}</div></div>`}).join("")}
+function delProj(id){S.projects=S.projects.filter(x=>x.id!==id);save();renderProjects();toast("项目已删除（模拟软删除，30 天后彻底清除）")}
+function toggleMenu(e,btn){e.stopPropagation();document.querySelectorAll(".more-menu").forEach(m=>m.remove());
+ const p=S.projects.find(x=>true&&x.name===btn.closest(".proj").querySelector(".p-title").title);
+ const menu=document.createElement("div");menu.className="more-menu";
+ menu.innerHTML=`<div onclick="toast('重命名（原型示例）')">重命名项目</div><div onclick="toast('导出报告——本期不做，二期规划')">导出报告（未开放）</div><div class="dz" onclick="delProj(${p.id})">删除项目</div>`;
+ btn.parentElement.appendChild(menu);
+ menu.addEventListener("click",e2=>{if(e2.target.closest("div"))menu.remove()});
+ setTimeout(()=>document.addEventListener("click",function h(e2){if(!menu.contains(e2.target)&&e2.target!==btn){menu.remove();document.removeEventListener("click",h)}}),0)}
+/* 演示数据（三态示例） */
+function loadDemoProjects(){if(S.projects.some(p=>p.name.startsWith("【演示】"))){toast("演示项目已存在");return}
+ const names=["【演示】知识图谱在职业教育中的应用调研","【演示】大语言模型驱动的个性化学习路径研究","【演示】学习分析与职业教育质量评价"];
+ const papers=["The Role of Knowledge Graphs in Vocational Education Curricula","基于知识图谱的课程知识点关联研究","LLM-assisted Curriculum Design: A Systematic Review","Large Language Models for Personalized Learning Paths","职业教育数字化转型中的学习者画像研究","Prompt Strategies for Educational Chatbots","A Survey on Educational Data Mining in TVET","学习分析与职业教育质量评价的融合路径"].map(t=>({title:t,type:"PDF 全文",lang:/[一-龥]/.test(t)?"中文":"英文",size:"2.0 MB",status:"已接收"}));
+ const done={id:S.seq++,name:names[0],papers:papers,task:{start:Date.now(),accel:5,done:true,n:8,stepMode:false}};
+ finalizeTask(done);done.demoStats=done.results;
+ S.projects.push(done);
+ S.projects.push({id:S.seq++,name:names[1],papers:papers.map(x=>({...x})),task:{start:Date.now()-3000,accel:5,done:false,n:12,stepMode:true,pausedAt:Date.now(),c1:false,c2:false}});
+ S.projects.push({id:S.seq++,name:names[2],papers:[],task:null});
+ save();renderProjects();toast("已载入 3 个演示项目：已完成 / 分析中(已暂停于确认点①) / 待配置")}
+/* ================= 配置工作区（批次 2） ================= */
+let CURRENT=null,ckptMode="auto";
+const DESC={1:"通过三种方式建立本项目的文献库。导入仅建立清单、不触发解析；正式解析在「启动分析」后于服务端进行，完成后立即删除 PDF 原文。",2:"填入你自己的 API Key（BYOK）：分析费用由你的 Key 承担。测试连接通过后即可进入下一步。",3:"核对分析参数，选择确认点模式，启动分析。启动后可关闭浏览器，任务在服务端继续。"};
+function openConfig(id,stage){CURRENT=S.projects.find(x=>x.id===id);if(!CURRENT)return;
+ $("page-projects").classList.add("hidden");$("page-config").classList.remove("hidden");
+ $("crumb").innerHTML=`<span>我的研究项目</span><span class="sepc">/</span><b>${CURRENT.name}</b>`;
+ renderSideCur();cfgStage(stage||1);renderLit();renderCfg()}
+function renderSideCur(){const sec=$("sideCur");
+ sec.innerHTML=`<div class="side-sec">当前项目</div>
+  <div class="nav-item nav-sub" id="snav1" onclick="cfgStage(1)">文献库</div>
+  <div class="nav-item nav-sub" id="snav2" onclick="cfgStage(2)">模型配置</div>
+  <div class="nav-item nav-sub" id="snav3" onclick="cfgStage(3)">启动分析</div>`;
+ sec.classList.remove("hidden")}
+function cfgStage(n){[1,2,3].forEach(i=>{$("cfg"+i).classList.toggle("hidden",i!==n);
+ $("st"+i).classList.toggle("on",i===n);$("st"+i).classList.toggle("done",i<n)});
+ $("cfgTitle").textContent=["添加文献","模型配置","启动分析"][n-1];$("cfgDesc").textContent=DESC[n];
+ [1,2,3].forEach(i=>{const el=$("snav"+i);if(el)el.classList.toggle("on",i===n)});
+ if(n===1)renderLit();if(n===3)renderSummary()}
+function backToProjects(){CURRENT=null;$("page-config").classList.add("hidden");$("sideCur").classList.add("hidden");goProjects()}
+/* --- 文献清单 --- */
+const DEMO_PAPERS=["The Role of Knowledge Graphs in Vocational Education Curricula","基于知识图谱的课程知识点关联研究","LLM-assisted Curriculum Design: A Systematic Review","Large Language Models for Personalized Learning Paths","职业教育数字化转型中的学习者画像研究","Prompt Strategies for Educational Chatbots","A Survey on Educational Data Mining in TVET","学习分析与职业教育质量评价的融合路径"];
+function guessLang(t){return /[一-龥]/.test(t)?"中文":"英文"}
+function addPaper(title,type,size){if(!CURRENT)return false;
+ if(CURRENT.papers.length>=50){toast("已达单批 50 篇上限");return false}
+ if(CURRENT.papers.some(x=>x.title===title)){toast("「"+title.slice(0,24)+"…」已在清单中，已跳过重复项");return false}
+ CURRENT.papers.push({title,type,size,lang:guessLang(title),status:"已接收",dup:0});save();return true}
+function renderLit(){if(!CURRENT)return;
+ $("cnt").textContent=CURRENT.papers.length+" / 50 篇";
+ $("tbody").innerHTML=CURRENT.papers.map((r,i)=>`<tr class="main-row">
+  <td style="color:var(--txt3)">${i+1}</td>
+  <td><div class="t-title" onclick="toggleDetail(${i})" title="点击查看完整信息">${r.title}</div></td>
+  <td><span class="src">${r.type}</span></td><td>${r.lang}</td><td>${r.size}</td>
+  <td><span class="badge bg-ok"><i></i>${r.status}</span></td>
+  <td><button class="row-del" title="移除" onclick="delRow(${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></td></tr>
+  <tr class="detail-row hidden" id="dr${i}"><td colspan="7"><div class="detail-grid">
+   <span>完整标题：<b>${r.title}</b></span><span>来源类型：<b>${r.type}</b></span><span>语种：<b>${r.lang}</b></span><span>大小：<b>${r.size}</b></span></div></td></tr>`).join("")}
+function toggleDetail(i){$("dr"+i).classList.toggle("hidden")}
+/* 拖拽事件（批次 2 迁移补全） */
+const dz=$("dropZone");
+["dragenter","dragover"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("drag");$("dropTitle").textContent="松开以添加到清单"}));
+["dragleave"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("drag");$("dropTitle").textContent="拖拽 PDF 文件到此处，或点击选择文件"}));
+dz.addEventListener("drop",e=>{e.preventDefault();dz.classList.remove("drag");$("dropTitle").textContent="拖拽 PDF 文件到此处，或点击选择文件";handleFiles(e.dataTransfer.files)});
+function delRow(i){CURRENT.papers.splice(i,1);save();renderLit();toast("已移除 1 篇文献")}
+function askClear(){if(!CURRENT||!CURRENT.papers.length){toast("清单已为空");return}
+ $("clearMsg").textContent="将从「"+CURRENT.name+"」的清单移除全部 "+CURRENT.papers.length+" 篇文献，不可撤销。";
+ $("clearModal").classList.remove("hidden")}
+function doClear(){CURRENT.papers=[];save();closeModal();renderLit();toast("清单已清空")}
+function handleFiles(fs){if(!CURRENT)return;let ok=0,rej=0;const room=50-CURRENT.papers.length;
+ [...fs].forEach(f=>{
+  if(!f.name.toLowerCase().endsWith(".pdf")){rej++;toast("已拒收非 PDF 文件："+f.name);return}
+  if(f.size>50*1024*1024){rej++;toast("已拒收超 50MB 文件："+f.name);return}
+  if(ok>=room){rej++;return}
+  if(addPaper(f.name,"PDF 全文",(f.size/1048576).toFixed(1)+" MB"))ok++});
+ renderLit();
+ if(rej>0)toast("已加入 "+ok+" 篇；"+rej+" 个文件未加入（超出 50 篇上限或格式不符）");
+ else if(ok>0)toast(ok+" 篇已加入清单（原型仅记录文件名与大小，未读取内容）")}
+function importBib(){if(!CURRENT)return;const lines=$("bibInput").value.split("\n").map(s=>s.trim()).filter(Boolean);
+ if(!lines.length){toast("请粘贴 DOI 或 BibTeX 内容");return}
+ let ok=0;lines.forEach((l,i)=>{const doi=(l.match(/10\.\d{4,}\/\S+/)||[])[0];
+  const title=doi?("模拟题录：DOI "+doi):("模拟题录：BibTeX 条目 "+(i+1));
+  if(addPaper(title,"题录导入","—"))ok++});
+ $("bibInput").value="";renderLit();toast(ok+" 条题录已加入（原型模拟字段；正式版经 Semantic Scholar/OpenAlex 抓取）")}
+function importAbs(){if(!CURRENT)return;const blocks=$("absInput").value.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean);
+ if(!blocks.length){toast("请按格式粘贴标题与摘要");return}
+ let ok=0;blocks.forEach(b=>{const title=b.split("\n")[0].trim();
+  if(addPaper(title.length>40?title.slice(0,40)+"…":title,"粘贴摘要","—"))ok++});
+ $("absInput").value="";renderLit();toast(ok+" 条摘要文献已加入")}
+function addMockLit(){if(!CURRENT){toast("请先打开一个项目");return}
+ let ok=0;DEMO_PAPERS.forEach(t=>{if(addPaper(t,"PDF 全文","2.0 MB"))ok++});renderLit();toast(ok+" 篇模拟文献已加入清单")}
+/* --- 模型配置 --- */
+function toggleKeyMask(){const k=$("apikey");const show=k.type==="password";
+ k.type=show?"text":"password";$("maskBtn").textContent=show?"隐藏":"显示"}
+function apiBaseLabel(){const v=$("apiBase").value;return v==="custom"?($("customBase").value||"自定义接口"):v}
+function testConn(){const key=$("apikey").value.trim(),r=$("connResult");
+ r.innerHTML='<div class="conn wait">连接测试中…</div>';
+ setTimeout(()=>{try{
+  if(!key){r.innerHTML='<div class="conn err">❌ Key 为空：请填入 API Key（获取指引见「如何申请 API Key」）</div>';return}
+  if(!key.startsWith("sk-")){r.innerHTML='<div class="conn err">❌ 鉴权失败（模拟）：Key 应为 sk- 开头，请检查是否复制完整</div>';return}
+  const m=$("model").value.trim()||"gpt-4o-mini";
+  const hint=m.includes("mini")?'<div style="color:var(--warn);font-size:12px;margin-top:6px">⚠ mini 系列模型：建议使用 ≥128K 上下文的模型以获得完整分析能力。</div>':"";
+  r.innerHTML=`<div class="conn ok">✅ 连接成功（模拟）｜接口：${apiBaseLabel()}｜模型：${m}</div>${hint}`;
+  $("delKeyBtn").disabled=false;saveCfg(true);toast("连接成功（模拟，未发出真实网络请求）")}catch(e){toast("出错："+e.message)}},1100)}
+function delKey(){$("apikey").value="";$("delKeyBtn").disabled=true;$("connResult").innerHTML="";if(CURRENT&&CURRENT.cfg){delete CURRENT.cfg.tested;save()}toast("已删除 Key（原型示例：掩码清除）")}
+function saveCfg(tested){if(!CURRENT)return;
+ CURRENT.cfg={base:$("apiBase").value,baseLabel:apiBaseLabel(),model:$("model").value.trim()||"gpt-4o-mini",
+  key:$("apikey").value.trim(),lang:document.querySelector('input[name="lang"]:checked').value,tested:!!(tested??CURRENT.cfg?.tested)};
+ if(!tested)CURRENT.cfg.tested=false;save()}
+function renderCfg(){if(!CURRENT)return;const c=CURRENT.cfg||{};
+ $("apiBase").value=c.base||"https://api.openai.com/v1";
+ $("customBaseWrap").classList.toggle("hidden",($("apiBase").value||"")!=="custom");
+ $("model").value=c.model||"gpt-4o-mini";$("apikey").value=c.key||"";
+ $("delKeyBtn").disabled=!c.key;
+ document.querySelectorAll('input[name="lang"]').forEach(r=>r.checked=(r.value===(c.lang||"中文")))}
+/* --- 启动分析 --- */
+function pickCkpt(m){ckptMode=m;$("optAuto").classList.toggle("on",m==="auto");$("optStep").classList.toggle("on",m==="step")}
+function renderSummary(){if(!CURRENT)return;
+ const n=CURRENT.papers.length,hasKey=!!(CURRENT.cfg&&CURRENT.cfg.key),tested=!!(CURRENT.cfg&&CURRENT.cfg.tested);
+ $("sumPapers").textContent=n+" 篇";
+ $("sumToken").textContent=n?("约 "+(n*6)+"K tokens（熔断保护 "+(n*12)+"K）"):"—";
+ $("sumTime").textContent=n?("约 "+Math.ceil(n*1.2/60)+" 分钟（原型可加速）"):"—";
+ $("sumModel").textContent=CURRENT.cfg?.model||"未配置";
+ $("sumKey").innerHTML=tested?'<span class="badge bg-done"><i></i>已测试</span>':hasKey?'<span class="badge bg-idle"><i></i>未测试</span>':'<span class="badge bg-idle"><i></i>未填写</span>';
+ $("sumLang").textContent=CURRENT.cfg?.lang||"中文";
+ $("sumQuota").textContent=(S.subscribed?"专业版 ":"免费版 ")+S.quotaUsed+" / "+(S.subscribed?50:5)+" 次"}
+function startAnalysis(){if(!CURRENT)return;
+ if(CURRENT.task&&!CURRENT.task.done){toast("该项目已有进行中的分析任务");openRun(CURRENT.id);return}
+ if(!CURRENT.papers.length){toast("请先添加文献");cfgStage(1);return}
+ if(!(CURRENT.cfg&&CURRENT.cfg.tested)){toast("请先完成模型配置并测试连接");cfgStage(2);return}
+ const limit=S.subscribed?50:5;
+ if(S.quotaUsed>=limit){$("subTitle").textContent="免费额度已用完";openModal("subModal");return}
+ S.quotaUsed++;save();
+ CURRENT.cfg.stepMode=ckptMode;
+ CURRENT.lang=CURRENT.cfg.lang;
+ CURRENT.task={start:Date.now(),accel:5,done:false,n:CURRENT.papers.length,stepMode:ckptMode==="step",c1:false,c2:false,notified:false};
+ save();renderQuota();pushNotify("「"+CURRENT.name+"」分析已启动");backToProjects();toast("分析已启动（模拟）：可在项目卡片查看进度，可关闭浏览器")}
+/* 进度轮询：项目页可见且有进行中任务时刷新卡片；完成时通知 */
+setInterval(()=>{if(S.user&&$("page-projects")&&!$("page-projects").classList.contains("hidden")){
+ let changed=false;
+ S.projects.forEach(p=>{if(p.task&&!p.task.done){const t=p.task;
+  const step=1200/Math.max(1,Math.min(t.accel,50));const pausedExtra=t.pausedAt?(Date.now()-t.pausedAt):(t.pausedMs||0);
+  const el=Date.now()-t.start-pausedExtra;
+  if(t.stepMode&&el>=t.n*step&&!t.c1){if(!t.pausedAt){t.pausedAt=Date.now();changed=true;save()}}
+  if(!t.stepMode&&el>=t.n*step+7000/Math.max(1,Math.min(t.accel,50))){t.done=true;finalizeTask(p);changed=true;save();
+   pushNotify("「"+p.name+"」分析完成，可查看结果")}}});
+ if(changed||S.projects.some(p=>p.task&&!p.task.done&&p.task.start&&Date.now()-p.task.start<40000))renderProjects()}},1200);
+/* ================= 分析工作台（批次 3） ================= */
+let runLoop=null;
+function openRun(id){CURRENT=S.projects.find(x=>x.id===id);if(!CURRENT||!CURRENT.task){toast("该项目暂无分析任务");return}
+ document.querySelectorAll(".page").forEach(p=>p.classList.add("hidden"));$("page-run").classList.remove("hidden");
+ $("crumb").innerHTML=`<span>我的研究项目</span><span class="sepc">/</span><b>${CURRENT.name}</b><span class="sepc">/</span><span>分析进度</span>`;
+ $("sideCur").innerHTML=`<div class="side-sec">当前项目</div>
+  <div class="nav-item nav-sub" onclick="openConfig(${CURRENT.id},1)">文献库</div>
+  <div class="nav-item nav-sub" onclick="openConfig(${CURRENT.id},2)">模型配置</div>
+  <div class="nav-item nav-sub" onclick="openConfig(${CURRENT.id},3)">启动分析</div>
+  <div class="nav-item on nav-sub">分析进度</div>`;
+ $("sideCur").classList.remove("hidden");
+ $("runTitle").textContent="分析进行中："+CURRENT.name;
+ $("runSub").textContent="逐篇解析 → 主题聚类 → 缺口推导 全流程（模拟）· 输出语言："+(CURRENT.lang||"中文");
+ $("runDoneWrap").classList.add("hidden");
+ if(!S.seenGuide)$("guideCard").classList.remove("hidden");
+ renderRun();startRunLoop()}
+function startRunLoop(){if(runLoop)clearTimeout(runLoop);
+ const tick=()=>{if($("page-run").classList.contains("hidden"))return;
+  const keep=renderRun();if(keep)runLoop=setTimeout(tick,600)};tick()}
+function runTimelineHTML(st){const done=st.phase==="done";
+ const stp=(label,state)=>`<div class="step ${state}"><div class="step-n">${state==="done"?"✓":label[0]}</div><div class="step-t">${label}</div></div>`;
+ const s1=st.phase==="parse"?"on":done||st.phase!=="parse"?"done":"on";
+ const s2=st.phase==="cluster"?"on":(st.phase==="infer"||done)?"done":"";
+ const s3=st.phase==="infer"?"on":done?"done":"";
+ return stp("逐篇解析",s1)+'<div class="step-line"></div>'+stp("主题聚类",s2)+'<div class="step-line"></div>'+stp("缺口推导",s3)}
+function renderRun(){const p=CURRENT;if(!p||!p.task)return false;const t=p.task;
+ const st=taskState(p);if(!st)return false;
+ $("runTimeline").innerHTML=runTimelineHTML(st);
+ $("runBar").style.width=st.pct+"%";
+ $("runPhase").textContent=st.phase==="done"?"分析完成":st.phaseText;
+ const el=Math.round(st.el/1000);
+ $("runTimer").textContent="已进行 "+Math.floor(el/60)+" 分 "+el%60+" 秒（模拟）";
+ const fails=st.failIdx.filter(i=>i<st.doneCount).length;
+ $("runStats").innerHTML=`<span class="rstat">成功 <b>${Math.max(0,st.doneCount-fails)}</b> 篇</span><span class="rstat" style="color:var(--warn)">降级 <b>${fails}</b> 篇</span><span class="rstat">共 <b>${t.n}</b> 篇</span>`;
+ $("runCount").textContent=`${st.doneCount} / ${t.n} 篇已处理`;
+ $("runBody").innerHTML=p.papers.map((pp,i)=>{
+  let status="st-wait",txt="排队中",cls="";
+  if(i<st.doneCount){const f=st.failIdx.includes(i);status=f?"st-fail":"st-done";txt=f?"已降级":"已解析";cls=f?"row-fail":""}
+  else if(i===st.doneCount&&st.phase==="parse"){status="st-run";txt="解析中"}
+  const phTxt={parse:"解析",parsed:"待核对",cluster:"聚类",infer:"推导",done:"完成"}[st.phase]||st.phase;
+  return `<tr class="${cls}"><td style="color:var(--txt3)">${i+1}</td><td>${pp.title}</td><td>${phTxt}</td><td><span class="status ${status}">${txt}</span></td><td class="sub" style="font-size:12px">${st.failIdx.includes(i)&&i<st.doneCount?"解析失败：疑似扫描件，已降级为题录模式，不影响其他篇":i<st.doneCount?"已提取要点（模拟）":"—"}</td></tr>`}).join("");
+ /* 确认点逻辑 */
+ const ck1Hidden=$("ckpt1Modal").classList.contains("hidden"),ck2Hidden=$("ckpt2Modal").classList.contains("hidden");
+ if(t.stepMode){
+  if(!t.c1&&st.phase!=="parse"&&st.phase!=="done"){
+   if(!t.pausedAt){t.pausedAt=Date.now();save()}
+   $("ckpt1Body").innerHTML=p.papers.map((pp,i)=>{const f=st.failIdx.includes(i);
+    return `<tr><td>${i+1}</td><td>${pp.title}</td><td>${f?'<span class="badge bg-idle" style="color:var(--warn)">降级：仅题录+摘要参与分析</span>':"要点已提取（模拟）"}</td></tr>`}).join("");
+   $("ckpt1Back").classList.remove("hidden");
+   if(ck1Hidden)openModal("ckpt1Modal")}
+  if(t.c1&&!t.c2&&(st.phase==="cluster"||st.phase==="infer")&&!t.pausedAt){
+   t.pausedAt=Date.now();save();
+   $("ckpt2Body").innerHTML='<p style="color:var(--txt2);font-size:13px">你的文献被聚为 3 个主题；可在确认后进入缺口推导（结果页将呈现主题图谱）。</p>';
+   if(ck2Hidden)openModal("ckpt2Modal")}
+ }else{
+  if(!t.c1&&st.phase!=="parse"&&st.phase!=="done"){t.c1=true;save();
+   $("ckptNote").innerHTML=`<b>解析完成：</b>成功 ${st.doneCount-fails} 篇 · 降级 ${fails} 篇，确认点①已自动通过，正在进入主题聚类。<button class="btn btn-sec small" onclick="showCkptDetail()">查看解析结果</button>`;
+   $("ckptNote").classList.remove("hidden")}
+  if(!t.c2&&(st.phase==="cluster"||st.phase==="infer")){t.c2=true;save()}
+ }
+ $("pausedBar").classList.toggle("hidden",!(t.stepMode&&t.pausedAt&&ck1Hidden&&ck2Hidden));
+ /* 完成（逐步模式未经确认点②不得完成） */
+ if(!t.done&&(st.phase==="done"||Date.now()>=st.inferEnd)){
+  if(t.stepMode&&!t.c2){
+   if(!t.pausedAt){t.pausedAt=Date.now();save()}
+   if(!t.c1){if(ck1Hidden)openModal("ckpt1Modal")}
+   else if(ck2Hidden)openModal("ckpt2Modal");
+   return true}
+  t.done=true;finalizeTask(p);save();pushNotify("「"+p.name+"」分析完成，可查看结果");
+  $("runPhase").textContent="分析完成";$("runBar").style.width="100%";
+  $("runTimeline").innerHTML=runTimelineHTML({phase:"done"});
+  $("runDoneWrap").classList.remove("hidden");$("pausedBar").classList.add("hidden");
+  return false}
+ return !t.done}
+function showCkptDetail(){fillCkpt1();$("ckpt1Back").classList.add("hidden");openModal("ckpt1Modal")}
+function fillCkpt1(){const p=CURRENT,st=taskState(p);
+ $("ckpt1Body").innerHTML=p.papers.map((pp,i)=>{const f=st.failIdx.includes(i);
+  return `<tr><td>${i+1}</td><td>${pp.title}</td><td>${f?'<span class="badge bg-idle" style="color:var(--warn)">降级：仅题录+摘要参与分析</span>':"要点已提取（模拟）"}</td></tr>`}).join("")}
+function resumeCkpt(){const t=CURRENT.task;closeModal();
+ if(!t.c1){fillCkpt1();$("ckpt1Back").classList.remove("hidden");openModal("ckpt1Modal")}
+ else{$("ckpt2Body").innerHTML='<p style="color:var(--txt2);font-size:13px">确认后将进入缺口推导。</p>';openModal("ckpt2Modal")}}
+function confirmCkpt(back){const t=CURRENT.task;closeModal();
+ if(back){$("pausedBar").classList.remove("hidden");return}
+ if(t.pausedAt){t.pausedMs=(t.pausedMs||0)+(Date.now()-t.pausedAt);t.pausedAt=null}
+ t.c1=true;save();toast("已确认，进入主题聚类（模拟）")}
+function confirmCkpt2(){const t=CURRENT.task;closeModal();
+ if(t.pausedAt){t.pausedMs=(t.pausedMs||0)+(Date.now()-t.pausedAt);t.pausedAt=null}
+ t.c2=true;save();toast("已确认，开始缺口推导（模拟）")}
+function toggleSpeed(){if(!CURRENT||!CURRENT.task)return;
+ CURRENT.task.accel=CURRENT.task.accel>=5?1:5;save();
+ $("speedBtn").textContent="原型加速：×"+CURRENT.task.accel;
+ toast("模拟速度 ×"+CURRENT.task.accel)}
+/* ================= 结果页（批次 4） ================= */
+const QUOTE_BY_TITLE={
+ "The Role of Knowledge Graphs in Vocational Education Curricula":"…few studies evaluate learner outcomes in vocational settings.（第 4 节，模拟原文）",
+ "基于知识图谱的课程知识点关联研究":"「…缺乏对教学效果的实证检验。」（结论段，模拟原文）",
+ "LLM-assisted Curriculum Design: A Systematic Review":"Evidence on learning gains remains thin.（摘要，模拟原文）",
+ "Large Language Models for Personalized Learning Paths":"Most studies lack controlled experiments.（讨论节，模拟原文）",
+ "职业教育数字化转型中的学习者画像研究":"「…缺少画像与教学干预联动的实证。」（引言，模拟原文）",
+ "Prompt Strategies for Educational Chatbots":"Few works examine vocational contexts.（相关工作节，模拟原文）",
+ "A Survey on Educational Data Mining in TVET":"EDM in TVET is underexplored compared with K-12 and higher ed.（摘要，模拟原文）",
+ "学习分析与职业教育质量评价的融合路径":"「…未报告实际部署与效果数据。」（方法节，模拟原文）"};
+const GAP_DATA=[
+ {num:"G1",title:"知识图谱用于职业教育缺少「学习效果实证」",
+  concl:"8 篇文献中 6 篇止步于图谱/画像构建，仅 1 篇涉及效果评估且非职业教育语境；文献间存在矛盾信号：LLM 综述（2024）声称收益显著但自述无受控实验支撑。",
+  good:6,bad:1,weak:false,rep:["The Role of Knowledge Graphs in Vocational Education Curricula","基于知识图谱的课程知识点关联研究"],contra:["LLM-assisted Curriculum Design: A Systematic Review"],
+  detail:"该缺口由「构建多、验证少」的模式化分布支撑：职业教育侧文献（2022/2023）与 LLM 综述（2024）各自独立地承认缺少效果验证，交叉印证缺口成立。矛盾点：综述的显著收益结论缺乏实验背书（即该综述自身）。"},
+ {num:"G2",title:"LLM 个性化学习路径缺乏受控实验验证",
+  concl:"三篇 LLM 文献一致指出 controlled experiments 缺失；两篇职业教育文献从领域侧印证「干预联动实证不足」，两线证据交叉指向同一缺口。",
+  good:5,bad:0,weak:false,rep:["Large Language Models for Personalized Learning Paths","LLM-assisted Curriculum Design: A Systematic Review","Prompt Strategies for Educational Chatbots"],contra:[],
+  detail:"三篇 2024–2025 文献自述证据单薄；领域侧画像/融合路径文献未报告干预数据。该缺口证据一致性高，无矛盾记录。"},
+ {num:"G3",title:"教育数据挖掘（EDM）在 TVET 领域覆盖稀疏",
+  concl:"TVET 综述直接陈述覆盖稀疏；国内文献未使用 EDM 方法，构成方法空白。",
+  good:4,bad:0,weak:false,rep:["A Survey on Educational Data Mining in TVET","职业教育数字化转型中的学习者画像研究"],contra:[],
+  detail:"综述性陈述 + 方法空白双重证据：既有「覆盖面」的直接陈述，又有「本批文献无一采用 EDM」的分布证据。"},
+ {num:"G4",title:"提示词策略在职业教育场景的覆盖薄弱",
+  concl:"仅 1 篇文献直接研究提示词策略；语料中 LLM 综述间接覆盖职教相邻语境，与「完全未覆盖」相矛盾，故判定为覆盖薄弱而非空白。证据薄弱，建议谨慎采用或补充检索。",
+  good:1,bad:1,weak:true,rep:["Prompt Strategies for Educational Chatbots"],contra:["Large Language Models for Personalized Learning Paths"],
+  detail:"支持：Prompt Strategies（2025）明确指出职业教育场景缺乏提示词研究。矛盾（间接）：个性化路径文献（2024）隐含提示词策略应用，说明并非完全空白。两者结合得出「覆盖薄弱但非空白」，且证据量不足，列为弱证据。"}];
+const TOPIC_DATA=[
+ {name:"面向职业教育的知识图谱驱动学习效果实证研究",gap:"G1",feasible:"数据可得性较高（校本课程与成绩数据）；需对照实验设计；周期一学期。",rq:"知识图谱驱动的课程组织能否显著提升职业院校学习者的目标达成度？",papers:["The Role of Knowledge Graphs in Vocational Education Curricula","基于知识图谱的课程知识点关联研究"]},
+ {name:"LLM 个性化学习路径在 TVET 中的受控实验评估",gap:"G2",feasible:"可复用开源 LLM 与现有平台；实验设计是主要工作量；伦理审查需预留时间。",rq:"与传统路径相比，LLM 生成的个性化学习路径对技能达标率的影响有多大？",papers:["Large Language Models for Personalized Learning Paths","LLM-assisted Curriculum Design: A Systematic Review"]},
+ {name:"教育数据挖掘方法在职业教育质量评价中的适用性",gap:"G3",feasible:"文献综述+小规模数据验证可行；数据获取依赖合作院校。",rq:"EDM 方法在 TVET 质量评价中的适配性与局限是什么？",papers:["A Survey on Educational Data Mining in TVET","学习分析与职业教育质量评价的融合路径"]}];
+const CLUSTER_DATA=[
+ {name:"知识图谱 × 课程设计",ids:["The Role of Knowledge Graphs in Vocational Education Curricula","基于知识图谱的课程知识点关联研究"],avgY:2022.5,gap:true},
+ {name:"LLM 个性化学习",ids:["LLM-assisted Curriculum Design: A Systematic Review","Large Language Models for Personalized Learning Paths","Prompt Strategies for Educational Chatbots"],avgY:2024.3,gap:false},
+ {name:"职业教育数字化转型",ids:["职业教育数字化转型中的学习者画像研究","A Survey on Educational Data Mining in TVET","学习分析与职业教育质量评价的融合路径"],avgY:2023.0,gap:true}];
+const resQuote=t=>QUOTE_BY_TITLE[t]||"「…（模拟原文要点句）」";
+function openResults(id){CURRENT=S.projects.find(x=>x.id===id);if(!CURRENT||!CURRENT.results){toast("该项目暂无分析结果");return}
+ document.querySelectorAll(".page").forEach(p=>p.classList.add("hidden"));$("page-results").classList.remove("hidden");
+ if(runLoop)clearTimeout(runLoop);
+ $("crumb").innerHTML=`<span>我的研究项目</span><span class="sepc">/</span><b>${CURRENT.name}</b><span class="sepc">/</span><span>分析结果</span>`;
+ $("sideCur").innerHTML=`<div class="side-sec">当前项目</div>
+  <div class="nav-item nav-sub" onclick="openConfig(${CURRENT.id},1)">文献库</div>
+  <div class="nav-item nav-sub" onclick="openConfig(${CURRENT.id},2)">模型配置</div>
+  <div class="nav-item nav-sub" onclick="openConfig(${CURRENT.id},3)">启动分析</div>
+  <div class="nav-item on nav-sub">分析结果</div>`;
+ $("sideCur").classList.remove("hidden");
+ if(window.innerWidth>=1440){$("resWork").classList.add("panel-open")}else{$("resWork").classList.remove("panel-open")}
+ document.body.classList.toggle("panel-open",$("resWork").classList.contains("panel-open"));
+ resTab(1)}
+let resCur=0;
+function resTab(n){[1,2,3].forEach(i=>$("rt"+i).classList.toggle("on",i===n));
+ if(n===1){renderGapReport();$("rnav").classList.remove("hidden")}
+ if(n===2){$("rnav").classList.add("hidden");renderTopics()}
+ if(n===3){$("rnav").classList.add("hidden");renderMap()}}
+function renderGapReport(){resCur=0;
+ $("rnav").innerHTML=`<div class="rnav-t">报告章节</div>
+  <div class="rnav-item on" id="nv0" onclick="resScroll('sec0')"><span class="gn">◈</span>分析概览</div>`+
+  GAP_DATA.map((g,i)=>`<div class="rnav-item" id="nv${i+1}" onclick="resScroll('sec${i+1}')"><span class="gn">${g.num}</span>${g.title.slice(0,12)}…${g.weak?'<span class="wtag">弱证据</span>':g.bad?'<span class="wtag">矛盾 ' + g.bad + '</span>':""}</div>`).join("");
+ const n=CURRENT.papers.length;
+ $("report").innerHTML=`
+  <div class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>以下结论由 AI 基于本项目 ${n} 篇文献生成，仅供研究参考、需人工核实；每条结论的文献依据可在证据面板查看。</div>
+  <div class="report-head" id="sec0"><div><h1>研究缺口报告</h1><div class="meta">输出语言：${CURRENT.lang||"中文"} · 完成于今天 · 模型：${CURRENT.cfg?.model||"gpt-4o-mini"}（用户 Key，模拟）</div></div>
+  <button class="panel-toggle" onclick="toggleResPanel()">收起证据面板 →</button></div>
+  <div class="ovg"><div class="ov hl"><div class="n">${n}</div><div class="l">分析文献</div></div><div class="ov"><div class="n">4</div><div class="l">研究缺口</div></div><div class="ov"><div class="n" style="color:var(--ok)">3</div><div class="l">强证据缺口</div></div><div class="ov"><div class="n" style="color:var(--warn)">1</div><div class="l">弱证据缺口</div></div></div>
+  <div id="gapList">${GAP_DATA.map((g,i)=>{
+   const cells='<span class="cells" title="证据构成（按篇数）：支持 '+g.good+' · 矛盾 '+g.bad+'">'+Array.from({length:g.good},()=>'<span class="cell s"></span>').join("")+Array.from({length:g.bad},()=>'<span class="cell c"></span>').join("")+'</span>';
+   return `<div class="gap ${g.weak?"weak":""}" id="sec${i+1}" onclick="selectGap(${i},this)">
+    <div class="gap-top"><span class="gnum">${g.num}</span><h3>${g.title}</h3>${g.weak?'<span class="gweak">弱证据</span>':""}</div>
+    <div class="concl">${g.concl}</div>
+    <div class="evline">${cells}<span class="lbl">证据构成（按篇数）：支持 <b style="color:var(--ok)">${g.good}</b> · 矛盾 <b style="color:#B45309">${g.bad}</b>${g.weak?' · <span class="gweak">弱证据，建议谨慎</span>':""}</span></div>
+    <div class="rep-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>下列为代表性文献 ${g.rep.length+g.contra.length} 篇｜全部证据：支持 ${g.good} 篇 · 矛盾 ${g.bad} 处${g.contra.length?"（矛盾来源见琥珀标记）":""}</div>
+    ${g.rep.map(t=>`<div class="anchor" onclick="event.stopPropagation();selectAnchor(${i},'${encodeURIComponent(t)}',this)"><span class="dot s" title="支持证据"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg><span class="t">${t}</span><span class="y">模拟</span></div>`).join("")}
+    ${g.contra.map(t=>`<div class="anchor" onclick="event.stopPropagation();selectAnchor(${i},'${encodeURIComponent(t)}',this)"><span class="dot c" title="矛盾证据"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg><span class="t">${t}</span><span class="ctag">${g.weak?"间接矛盾":"矛盾"}证据</span><span class="y">模拟</span></div>`).join("")}
+   </div>`}).join("")}</div>`;
+ wireGapNav()}
+function wireGapNav(){const secs=[0,1,2,3,4].map(i=>document.getElementById("sec"+i));
+ const setNav=i=>document.querySelectorAll("#rnav .rnav-item").forEach((n,ni)=>n.classList.toggle("on",ni===i));
+ const rep=$("report");
+ const sync=()=>{const rr=rep.getBoundingClientRect();let cur=0;
+  secs.forEach((s,i)=>{if(!s)return;const r=s.getBoundingClientRect();if(r.top-rr.top<=rr.height*0.35)cur=i});setNav(cur)};
+ if(window._resIO)window._resIO.disconnect();
+ window._resIO=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){setNav(secs.indexOf(e.target))}})},{rootMargin:"-10% 0px -55% 0px"});
+ secs.forEach(s=>s&&window._resIO.observe(s));
+ rep.onscroll=()=>requestAnimationFrame(sync)}
+function resScroll(id){document.getElementById(id).scrollIntoView({behavior:"smooth",block:"start"})}
+let selRes=0;
+function selectGap(i,card){selRes=i;
+ document.querySelectorAll(".gap").forEach(x=>x.classList.remove("sel"));card.classList.add("sel");
+ document.querySelectorAll(".anchor").forEach(a=>a.classList.remove("sel"));
+ document.querySelectorAll("#rnav .rnav-item").forEach((n,ni)=>n.classList.toggle("on",ni===i+1));
+ renderGapPanel(i,null)}
+function selectAnchor(gi,tEnc,el){event.stopPropagation();selRes=gi;const t=decodeURIComponent(tEnc);
+ document.querySelectorAll(".anchor").forEach(a=>a.classList.remove("sel"));el.classList.add("sel");
+ document.querySelectorAll(".gap").forEach(x=>x.classList.remove("sel"));
+ document.getElementById("sec"+(gi+1)).classList.add("sel");
+ document.querySelectorAll("#rnav .rnav-item").forEach((n,ni)=>n.classList.toggle("on",ni===gi+1));
+ renderGapPanel(gi,t)}
+function renderGapPanel(gi,focusT){const g=GAP_DATA[gi],p=$("epBody");
+ const paperMeta=t=>{const pp=CURRENT.papers.find(x=>x.title===t);return pp?`${pp.lang} · ${pp.type}`:"英文 · PDF 全文（模拟）"};
+ const cite=(t,contra)=>`<div class="cite ${contra?"contra":""}"><div class="q">${resQuote(t)}</div><div class="src"><b>${t}</b>（${paperMeta(t)}）· 模拟原文 · <b style="color:${contra?"#B45309":"var(--ok)"}">${contra?"矛盾证据"+(g.weak?"（间接）":""):"支持证据"}</b></div></div>`;
+ const fp=focusT;
+ p.innerHTML=`${fp?`<div class="e-title">${fp}</div><div class="e-sub">${paperMeta(fp)} · 类型：文献依据（模拟原文）</div>`:""}
+  <div class="e-title" style="font-size:13.5px">${g.num} · ${g.title}</div>
+  <div class="e-sub">证据构成：支持 ${g.good} 篇 · 矛盾 ${g.bad} 处${g.weak?" · 判定为弱证据":""}（代表性文献 ${g.rep.length+g.contra.length} 篇）</div>
+  <div class="e-sec">推理依据（AI 分析，模拟）</div>
+  <p style="font-size:12.5px;color:var(--txt2);line-height:1.75">${g.detail}</p>
+  <div class="e-sec">文献引用（代表 + 矛盾来源）</div>
+  ${g.rep.map(t=>cite(t,false)).join("")}${g.contra.map(t=>cite(t,true)).join("")}
+  <div class="e-tagline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>带「模拟原文」标记的引用为原型演示数据；正式版将引用解析后的真实原文片段。全部支持证据共 ${g.good} 篇，此处展示代表性文献。</div>
+  <div class="ask"><div class="ask-t">对这条结论追问（回答限定于其支撑文献范围）</div>
+   <textarea id="askInput" placeholder="例如：为什么判定这里是研究缺口？">${fp?"为什么引用这篇文献？":""}</textarea>
+   <button class="btn btn-sec" onclick="askGap()">提问（模拟回答）</button>
+   <div id="askAns"></div></div>`}
+function askGap(){const g=GAP_DATA[selRes];
+ $("askAns").innerHTML=`<div class="ask-ans"><b>AI 回答 · 限定范围（模拟）</b>${g.detail}<br><br>依据：${[...g.rep,...g.contra].map(t=>"《"+t+"》").join("、")}。以上内容仅供研究参考，需人工核实。</div>`}
+function renderTopics(){$("report").innerHTML=`
+  <div class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/></svg>候选选题按证据充分度排序，由上述研究缺口推导；研究问题（RQ）为核心内容，可行性简评供参考。</div>
+  <div class="report-head" id="sec0"><div><h1>候选选题</h1><div class="meta">共 ${TOPIC_DATA.length} 个候选 · 输出语言：${CURRENT.lang||"中文"}</div></div>
+  <button class="panel-toggle" onclick="toggleResPanel()">收起证据面板 →</button></div>
+  ${TOPIC_DATA.map((t,i)=>`<div class="topic"><h3>选题 ${i+1}｜${t.name}</h3>
+   <div style="margin:6px 0"><span class="badge bg-run" style="background:var(--pri-soft);color:var(--pri)">基于缺口 ${t.gap}</span></div>
+   <div class="rq">RQ：${t.rq}</div>
+   <div style="font-size:13px;color:var(--txt2);margin:8px 0"><b style="color:var(--txt)">可行性简评：</b>${t.feasible}</div>
+   <div>${t.papers.map(pt=>`<span class="anchor" style="display:inline-flex;max-width:100%;margin:0 6px 6px 0" onclick="selectTopicPaper('${encodeURIComponent(pt)}',this)"><span class="dot s"></span><span class="t">${pt}</span></span>`).join("")}</div>
+  </div>`).join("")}
+  <p style="color:var(--txt3);font-size:11.5px">点击文献可在右侧查看引用依据。选题仅供参考，需人工核实。</p>`}
+function selectTopicPaper(tEnc,el){event.stopPropagation();const t=decodeURIComponent(tEnc);
+ document.querySelectorAll(".topic .anchor").forEach(a=>a.classList.remove("sel"));
+ el.classList.add("sel");
+ $("epBody").innerHTML=`<div class="e-title">${t}</div><div class="e-sub">支撑文献 · 类型：文献依据（模拟原文）</div>
+  <div class="e-sec">引用内容</div><div class="cite"><div class="q">${resQuote(t)}</div><div class="src"><b>${t}</b> · 模拟原文 · <b style="color:var(--ok)">支持证据</b></div></div>
+  <div class="e-tagline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>该文献支撑上方选题所基于的缺口推导。</div>`}
+/* ---- 主题图谱 ---- */
+let vb={x:0,y:0,w:860,h:420};
+function renderMap(){
+ $("report").innerHTML=`
+  <div class="report-head"><div><h1>主题图谱</h1><div class="meta">${CURRENT.papers.length} 篇文献 · ${CLUSTER_DATA.length} 个主题聚类 · 节点大小=文献数，颜色=平均年份</div></div>
+  <button class="panel-toggle" onclick="toggleResPanel()">收起证据面板 →</button></div>
+  <div class="map-tools"><span class="legend"><span style="display:inline-block;width:10px;height:10px;border-radius:99px;background:#93C5FD;margin-right:4px"></span>浅色=较早</span><span class="legend"><span style="display:inline-block;width:10px;height:10px;border-radius:99px;background:#2563EB;margin-right:4px"></span>深色=较新</span><span class="legend" style="border:1.5px dashed #DC2626;color:#DC2626">红圈=缺口区域</span>
+  <span style="flex:1"></span>
+  <button class="btn btn-sec small" onclick="mapZoom(1.25)">＋</button><button class="btn btn-sec small" onclick="mapZoom(0.8)">－</button><button class="btn btn-sec small" onclick="mapReset()">重置视图</button></div>
+  <svg id="mapSvg" viewBox="0 0 860 420" style="width:100%;max-height:460px"></svg>
+  <p style="color:var(--txt3);font-size:11.5px;margin-top:8px">滚轮缩放 · 拖拽平移 · 点击主题查看详情（原型基于主题聚类展示，不虚构文献引用关系）</p>`;
+ const svg=$("mapSvg");applyVB();
+ const pos=[[210,150],[600,120],[300,300],[690,300]];
+ svg.innerHTML=CLUSTER_DATA.map((c,i)=>{const[x,y]=pos[i];const r=30+c.ids.length*9;
+  const col=c.avgY<2023?"#93C5FD":c.avgY<2024?"#60A5FA":"#2563EB";
+  return `${c.gap?`<circle cx="${x}" cy="${y}" r="${r+14}" fill="none" stroke="#DC2626" stroke-dasharray="6 5" stroke-width="2"/>`:""}
+   <g class="pnode" data-i="${i}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${r}" fill="${col}" opacity="0.88"/>
+   <text x="${x}" y="${y}" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">${c.ids.length} 篇</text>
+   <text x="${x}" y="${y+r+16}" text-anchor="middle" fill="#172033" font-size="11.5" font-weight="600" stroke="#F7F8FA" stroke-width="3" paint-order="stroke">${c.name}</text>
+   ${c.gap?`<text x="${x}" y="${y-r-22}" text-anchor="middle" fill="#DC2626" font-size="12" font-weight="600" stroke="#F7F8FA" stroke-width="3" paint-order="stroke">⚠ 研究缺口区域</text>`:""}</g>`}).join("");
+ svg.querySelectorAll(".pnode").forEach(node=>{
+  node.addEventListener("click",()=>renderThemePanel(+node.dataset.i))});
+ bindMapPan(svg)}
+function applyVB(){$("mapSvg").setAttribute("viewBox",`${vb.x} ${vb.y} ${vb.w} ${vb.h}`)}
+function mapZoom(f){vb.w*=f;vb.h*=f;applyVB()}
+function mapReset(){vb={x:0,y:0,w:860,h:420};applyVB()}
+function bindMapPan(svg){let drag=null;
+ svg.addEventListener("wheel",e=>{e.preventDefault();
+  const rect=svg.getBoundingClientRect();
+  const mx=vb.x+(e.clientX-rect.left)/rect.width*vb.w;
+  const my=vb.y+(e.clientY-rect.top)/rect.height*vb.h;
+  const f=e.deltaY>0?1.1:0.9;
+  vb.x=mx-(mx-vb.x)*f;vb.y=my-(my-vb.y)*f;vb.w*=f;vb.h*=f;applyVB()},{passive:false});
+ svg.addEventListener("mousedown",e=>{drag={x:e.clientX,y:e.clientY};svg.classList.add("grabbing")});
+ window.addEventListener("mousemove",e=>{if(!drag)return;
+  const rect=svg.getBoundingClientRect();const k=vb.w/rect.width;
+  vb.x-=(e.clientX-drag.x)*k;vb.y-=(e.clientY-drag.y)*(vb.h/rect.height);
+  drag={x:e.clientX,y:e.clientY};applyVB()});
+ window.addEventListener("mouseup",()=>{drag=null;svg.classList.remove("grabbing")})}
+function renderThemePanel(i){const c=CLUSTER_DATA[i];
+ $("epBody").innerHTML=`<div class="e-title">主题：「${c.name}」${c.gap?"（缺口区域）":""}</div>
+  <div class="e-sub">${c.ids.length} 篇 · 平均年份 ${c.avgY} · 基于内容聚类（模拟）</div>
+  ${c.gap?'<div class="e-sec">缺口关联</div><p style="font-size:12.5px;color:var(--txt2);line-height:1.7">该聚类内「构建多、验证少」，与缺口 G1 相关；详见缺口报告。</p>':""}
+  <div class="e-sec">聚类内文献</div>
+  ${c.ids.map(t=>`<div class="cite"><div class="q"><b>${t}</b></div><div class="src">模拟原文：${resQuote(t)}</div></div>`).join("")}`}
+function toggleResPanel(){const w=$("resWork");
+ w.classList.toggle("panel-open");w.classList.toggle("panel-closed");
+ document.body.classList.toggle("panel-open",w.classList.contains("panel-open"))}
+function finalizeTask(p){if(p.results)return;p.results={gaps:4,topics:3};save()}
+/* 侧栏折叠 / 头像菜单 / 原型工具 */
+function toggleSide(){$("appFrame").classList.toggle("collapsed");document.body.classList.toggle("side-collapsed")}
+function toggleAvatarMenu(e){e.stopPropagation();document.querySelectorAll(".avatar-menu").forEach(m=>m.remove());
+ const m=document.createElement("div");m.className="avatar-menu";
+ m.innerHTML=`<div onclick="toast('账户：${S.user||"未登录"}（原型示例）')">账户信息</div><div class="dz" onclick="logout()">退出登录</div>`;
+ $("avatarBtn").parentElement.style.position="relative";$("avatarBtn").parentElement.appendChild(m);
+ setTimeout(()=>document.addEventListener("click",function h(ev){if(!m.contains(ev.target)){m.remove();document.removeEventListener("click",h)}}),0)}
+function togglePT(e){e.stopPropagation();$("ptMenu").classList.toggle("hidden")}
+document.addEventListener("click",e=>{if(!e.target.closest(".proto-tools"))$("ptMenu").classList.add("hidden")});
+/* ================= 文档 ================= */
+function showDoc(kind,title,extra){
+ const docs={
+  privacy:{t:"隐私声明（原型示例）",h:`<p style="color:var(--txt2);font-size:13px">1. 上传的 PDF 仅用于本次解析，解析完成（成功或降级）后立即从服务端删除，备份中不保留原文。</p><p style="color:var(--txt2);font-size:13px;margin-top:6px">2. 云端项目仅保存题录与分析结果。</p><p style="color:var(--txt2);font-size:13px;margin-top:6px">3. API Key 加密存储，仅用于以你名义调用你指定接口，可随时查看（掩码）、更换、删除。</p><p style="color:var(--txt2);font-size:13px;margin-top:6px">4. 删除项目为软删除，30 天后彻底删除。</p>`},
+  terms:{t:"服务条款（原型示例）",h:`<p style="color:var(--txt2);font-size:13px">分析结果由 AI 生成，仅供研究参考，需人工核实。免费版每月 5 次完整分析，不结转。</p>`},
+  byok:{t:"帮助与指引",h:`<p style="color:var(--txt2);font-size:13px"><b>如何申请 API Key（指引示例）</b><br>以 OpenAI 为例：platform.openai.com → API keys → Create new secret key → 复制 sk- 开头的密钥。DeepSeek / Kimi 同理，各自开放平台均可创建。原型中任何 sk- 开头的字符串均可通过「测试连接」。</p><p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>分析额度</b><br>免费版每月 5 次完整分析，不结转；专业版 50 次/月。</p>`},
+  cascade:{t:title||"删除确认",h:`<p style="color:var(--txt2);font-size:13px">${extra||""}</p><div id="docConfirm" style="margin-top:12px"></div>`}
+ };
+ const d=docs[kind];$("docBody").innerHTML=`<h3>${d.t}</h3>${d.h}`;openModal("docModal")}
+
+/* ================= 启动 ================= */
+if(S.user)enterApp();
+</script>
+</body>
+</html>

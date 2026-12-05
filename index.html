@@ -1,0 +1,1716 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ResearchGap · 从文献中发现研究缺口</title>
+<!-- ResearchGap 前端 v2.0 —— API 化改造（自 07-MVP.html 演化）
+     登录/注册 → /api/auth/*；项目/文献 → /api/projects/*（PDF 上传至服务端解析）；
+     分析管线 → /api/tasks/*（服务端异步执行，前端 600ms 轮询断点续跑状态）；
+     Key → /api/keys 服务端加密托管（前端永不明文保存 Key）；DOI → /api/lookup 双源预览；
+     移除：浏览器内本地管线（callLLM/callJSON/四段管线）、mock 剧本、PDF_TEXTS/PDF_FILES、
+     游客快速体验、模拟支付；新增：顶栏用户菜单、「查看演示数据」只读入口、服务冷启动自动重试。
+     部署：默认同源调用 /api/*；跨域部署在 URL 加 ?api=https://<render-service>.onrender.com，
+     或在本文件加载前定义 window.RG_API_BASE。本地双击打开默认连 http://localhost:3000。 -->
+<style>
+/* ================= 设计 Token（沿用交互原型） ================= */
+:root{
+ --bg:#F7F8FA;--surface:#FFFFFF;--pri:#4338CA;--pri-h:#3730A3;--pri-soft:#EEF2FF;
+ --txt:#172033;--txt2:#64748B;--txt3:#94A3B8;--bd:#E2E8F0;--bd2:#CBD5E1;
+ --ok:#0D9488;--ok-soft:#F0FDFA;--run:#2563EB;--run-soft:#EFF6FF;
+ --warn:#B45309;--warn-soft:#FFF7ED;--warn-bd:#FDE1C0;--bad:#DC2626;--bad-soft:#FEF2F2;
+ --r-s:6px;--r-m:8px;--r-l:10px;
+ --sh1:0 1px 2px rgba(23,32,51,.05);--sh2:0 4px 14px rgba(23,32,51,.08);
+ --f:"Inter",-apple-system,"PingFang SC","Source Han Sans SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:var(--f)}
+body{background:var(--bg);color:var(--txt);font-size:14px;line-height:1.6}
+button{font-family:var(--f);cursor:pointer}
+.hidden{display:none!important}
+/* ================= 公共组件 ================= */
+.btn{display:inline-flex;align-items:center;gap:7px;border-radius:var(--r-m);font-size:13.5px;font-weight:600;padding:9px 16px;border:1px solid transparent;transition:all .12s}
+.btn svg{width:15px;height:15px}
+.btn-pri{background:var(--pri);color:#fff}.btn-pri:hover{background:var(--pri-h)}
+.btn-sec{background:var(--surface);color:var(--txt);border-color:var(--bd2)}.btn-sec:hover{border-color:var(--txt3);background:var(--bg)}
+.btn-ghost{background:none;color:var(--txt2)}.btn-ghost:hover{color:var(--txt);background:var(--bg)}
+.btn-danger{background:var(--surface);color:var(--bad);border-color:#FCA5A5}.btn-danger:hover{background:var(--bad-soft)}
+.btn.small{padding:6px 12px;font-size:12.5px}
+.btn:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.badge i{width:6px;height:6px;border-radius:99px;display:block}
+.bg-done{background:var(--ok-soft);color:var(--ok)}.bg-done i{background:var(--ok)}
+.bg-run{background:var(--run-soft);color:var(--run)}.bg-run i{background:var(--run)}
+.bg-idle{background:var(--bg);color:var(--txt2);border:1px solid var(--bd)}.bg-idle i{background:var(--txt3)}
+.bg-fail{background:var(--bad-soft);color:var(--bad)}.bg-fail i{background:var(--bad)}
+.modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:var(--surface);border-radius:var(--r-l);max-width:560px;width:100%;max-height:85vh;overflow:auto;padding:22px;box-shadow:var(--sh2)}
+.modal h3{font-size:16px;margin-bottom:10px}
+.modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:#172033;color:#fff;padding:10px 18px;border-radius:var(--r-m);font-size:13px;z-index:99;box-shadow:var(--sh2);max-width:70%}
+input,select,textarea{width:100%;border:1px solid var(--bd);border-radius:var(--r-m);padding:9px 12px;font-size:13.5px;margin:4px 0;color:var(--txt);background:var(--surface);transition:border-color .12s,box-shadow .12s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--pri-soft)}
+input:disabled,textarea:disabled{background:var(--bg);color:var(--txt3)}
+label{font-size:12.5px;color:var(--txt2)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--txt3);font-weight:500;text-align:left;padding:10px 14px;border-bottom:1px solid var(--bd);font-size:12px;letter-spacing:.3px;white-space:nowrap}
+td{padding:10px 14px;border-bottom:1px solid var(--bd);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+.row{display:flex;gap:10px;align-items:center}
+/* ================= 框架 ================= */
+.frame{display:grid;grid-template-columns:236px 1fr;min-height:100vh}
+.frame.collapsed{grid-template-columns:64px 1fr}
+.side{background:var(--surface);border-right:1px solid var(--bd);display:flex;flex-direction:column;padding:16px 12px;transition:all .15s}
+.brand{display:flex;align-items:center;gap:10px;padding:6px 10px 18px}
+.brand-mark{width:28px;height:28px;border-radius:var(--r-m);background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;flex-shrink:0}
+.brand-name{font-weight:700;font-size:15px;letter-spacing:.2px;white-space:nowrap}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--r-m);color:var(--txt2);font-size:13.5px;margin-bottom:2px;cursor:pointer;transition:background .12s,color .12s;white-space:nowrap;overflow:hidden}
+.nav-item:hover{background:var(--bg);color:var(--txt)}
+.nav-item.on{background:var(--pri-soft);color:var(--pri);font-weight:600}
+.nav-item svg{width:16px;height:16px;flex-shrink:0}
+.nav-sub{padding-left:24px;font-size:13px}
+.side-sec{font-size:11px;color:var(--txt3);letter-spacing:.6px;padding:16px 12px 6px;white-space:nowrap}
+.quota{margin-top:auto;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-l);padding:14px;overflow:hidden}
+.quota b{font-size:13px;white-space:nowrap}
+.quota p{font-size:12.5px;color:var(--txt2);margin-top:6px}
+.collapse-btn{margin-top:8px}
+.main{display:flex;flex-direction:column;min-width:0;height:100vh}
+.topbar{height:56px;background:var(--surface);border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;padding:0 28px;gap:16px;flex-shrink:0}
+.crumb{color:var(--txt2);font-size:13.5px;display:flex;align-items:center;gap:8px}
+.crumb b{color:var(--txt);font-weight:600}
+.crumb .sepc{color:var(--bd2)}
+.top-right{display:flex;align-items:center;gap:14px}
+.mock-badge{font-size:11px;color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-bd);padding:3px 10px;border-radius:99px;cursor:default;white-space:nowrap}
+.mock-badge.byok{color:var(--ok);background:var(--ok-soft);border-color:#99F6E4}
+.icon-btn{width:34px;height:34px;border-radius:var(--r-m);border:1px solid transparent;background:none;display:grid;place-items:center;color:var(--txt2);position:relative;transition:all .12s;flex-shrink:0}
+.icon-btn:hover{background:var(--bg);color:var(--txt)}
+.icon-btn .dot{position:absolute;top:6px;right:7px;width:7px;height:7px;border-radius:99px;background:var(--bad);border:1.5px solid #fff}
+.avatar{width:30px;height:30px;border-radius:99px;background:var(--pri-soft);color:var(--pri);display:grid;place-items:center;font-size:12px;font-weight:700;cursor:pointer}
+.page{padding:28px 36px 60px;flex:1;overflow-y:auto;width:100%;max-width:1280px;margin:0 auto}
+.page.full{max-width:none}
+/* ================= 登录页（双栏） ================= */
+.auth{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr);min-height:100vh}
+.auth-brand{background:linear-gradient(160deg,#312E81 0%,#4338CA 60%,#4F46E5 100%);color:#fff;padding:56px 64px;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.auth-brand::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.14) 1px,transparent 1px);background-size:26px 26px;pointer-events:none}
+.auth-brand .bmark{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.16);display:grid;place-items:center;font-weight:700;font-size:18px;margin-bottom:auto}
+.auth-brand h1{font-size:30px;font-weight:700;line-height:1.4;margin:28px 0 12px;letter-spacing:.5px}
+.auth-brand .sub{font-size:14.5px;color:#C7D2FE;max-width:420px}
+.auth-points{margin-top:34px;display:flex;flex-direction:column;gap:16px}
+.auth-point{display:flex;gap:12px;align-items:flex-start;font-size:13.5px;color:#E0E7FF}
+.auth-point svg{width:16px;height:16px;flex-shrink:0;margin-top:3px;color:#A5B4FC}
+.auth-brand .foot{margin-top:auto;font-size:12px;color:#818CF8}
+.auth-form{background:var(--surface);display:flex;flex-direction:column;justify-content:center;padding:48px 56px}
+.auth-form .mhead{display:flex;align-items:center;gap:10px;margin-bottom:26px}
+.auth-form .mhead span{font-weight:700;font-size:16px}
+.auth-tabs{display:inline-flex;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-m);padding:3px;gap:2px;margin-bottom:18px}
+.auth-tabs button{border:none;background:none;padding:7px 22px;border-radius:var(--r-s);font-size:13px;color:var(--txt2);font-weight:500}
+.auth-tabs button.on{background:var(--surface);color:var(--pri);font-weight:600;box-shadow:var(--sh1)}
+.auth-form .row{display:flex;gap:10px;align-items:center}
+.auth-form .row input{flex:1}
+.code-hint{font-size:12px;color:var(--run);margin:2px 0 8px;min-height:18px}
+.auth-guest{text-align:center;margin-top:14px}
+.auth-guest a{color:var(--txt3);cursor:pointer;font-size:12.5px;font-weight:500}
+.auth-guest a:hover{color:var(--pri)}
+.auth-legal{margin-top:26px;font-size:12px;color:var(--txt3);text-align:center}
+.auth-legal a{color:var(--txt2);cursor:pointer}
+@media(max-width:1100px){.auth{grid-template-columns:1fr}.auth-brand{display:none}}
+/* ================= 项目空间 ================= */
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:26px;gap:16px;flex-wrap:wrap}
+.page-head h1{font-size:22px;font-weight:700;letter-spacing:.2px}
+.page-head .desc{color:var(--txt2);font-size:13.5px;margin-top:4px}
+.proj-grid{display:grid;grid-template-columns:1fr;gap:18px}
+@media(min-width:1100px){.proj-grid{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:1440px){.proj-grid{grid-template-columns:repeat(3,1fr)}}
+.proj{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:22px;display:flex;flex-direction:column;gap:14px;transition:box-shadow .15s,border-color .15s,transform .15s}
+.proj:hover{box-shadow:var(--sh2);border-color:var(--bd2);transform:translateY(-1px)}
+.proj-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.p-title{font-size:15.5px;font-weight:600;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.p-title:hover{color:var(--pri)}
+.meta{color:var(--txt2);font-size:12.5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.meta .sep{color:var(--bd2)}
+.progress{height:6px;background:var(--bd);border-radius:99px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--run);border-radius:99px;transition:width .3s}
+.phase{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--run);font-weight:500}
+.phase svg{width:13px;height:13px}
+.steps-mini{display:flex;align-items:center;background:var(--bg);border-radius:var(--r-m);padding:12px 14px}
+.sm{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--txt3)}
+.sm-n{width:20px;height:20px;border-radius:99px;border:1.5px solid var(--bd2);display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--txt3);background:var(--surface);flex-shrink:0}
+.sm.on{color:var(--pri);font-weight:600}
+.sm.on .sm-n{background:var(--pri);border-color:var(--pri);color:#fff}
+.sm.ok{color:var(--ok)}
+.sm.ok .sm-n{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.sm-line{flex:1;height:1.5px;background:var(--bd);margin:0 8px;min-width:14px}
+.proj-foot{display:flex;justify-content:space-between;align-items:center;margin-top:2px}
+.more-wrap{position:relative}
+.icon-btn.more{opacity:.4}
+.proj:hover .icon-btn.more{opacity:1}
+.icon-btn.more:hover{opacity:1;background:var(--bg)}
+.more-menu,.avatar-menu{position:absolute;background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-m);box-shadow:var(--sh2);padding:6px;z-index:20}
+.more-menu{right:0;top:36px;min-width:150px}
+.avatar-menu{right:0;top:40px;min-width:180px}
+.more-menu div,.avatar-menu div{padding:8px 12px;font-size:13px;border-radius:var(--r-s);cursor:pointer;color:var(--txt);white-space:nowrap}
+.more-menu div:hover,.avatar-menu div:hover{background:var(--bg)}
+.more-menu div.dz,.avatar-menu div.dz{color:var(--bad)}
+.more-menu div:hover.dz,.avatar-menu div:hover.dz{background:var(--bad-soft)}
+.avatar-menu div.info{color:var(--txt3);font-size:12px;cursor:default}
+.avatar-menu div.info:hover{background:none}
+.empty{background:var(--surface);border:1px dashed var(--bd2);border-radius:var(--r-l);padding:64px 24px;text-align:center}
+.empty svg{width:44px;height:44px;color:var(--txt3);margin-bottom:14px}
+.empty b{display:block;font-size:15px;margin-bottom:6px}
+.empty p{color:var(--txt2);font-size:13px;margin-bottom:18px}
+/* ================= 配置工作区 ================= */
+.stepper{display:flex;align-items:center;margin:6px 0 22px}
+.step{display:flex;align-items:center;gap:10px}
+.step-n{width:26px;height:26px;border-radius:99px;display:grid;place-items:center;font-size:12.5px;font-weight:700;border:1.5px solid var(--bd2);color:var(--txt2);background:var(--surface)}
+.step.on .step-n{background:var(--pri);border-color:var(--pri);color:#fff}
+.step.done .step-n{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.step-t{font-size:13.5px;color:var(--txt2);font-weight:500}
+.step.on .step-t{color:var(--pri);font-weight:600}
+.step-line{flex:1;height:1.5px;background:var(--bd);margin:0 14px;min-width:36px}
+.seg{display:inline-flex;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-m);padding:3px;gap:2px;margin-bottom:16px}
+.seg button{border:none;background:none;padding:7px 16px;border-radius:var(--r-s);font-size:13px;color:var(--txt2);font-weight:500}
+.seg button.on{background:var(--surface);color:var(--pri);font-weight:600;box-shadow:var(--sh1)}
+.drop{border:1.5px dashed var(--bd2);border-radius:var(--r-l);background:var(--surface);padding:36px;text-align:center;transition:border-color .15s,background .15s;cursor:pointer}
+.drop:hover{border-color:var(--pri)}
+.drop.drag{border-color:var(--pri);background:var(--pri-soft)}
+.drop svg{width:34px;height:34px;color:var(--txt3);margin-bottom:12px}
+.drop b{display:block;font-size:14.5px;margin-bottom:5px}
+.drop.drag b{color:var(--pri)}
+.drop .hint{color:var(--txt2);font-size:12.5px}
+.limits{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.limit{font-size:11.5px;color:var(--txt2);background:var(--surface);border:1px solid var(--bd);border-radius:99px;padding:3px 10px}
+.panel{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);overflow:hidden;margin-top:20px}
+.panel-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--bd)}
+.panel-head b{font-size:14px}
+.panel-head .cnt{color:var(--txt2);font-weight:400;font-size:13px;margin-left:6px}
+.t-title{max-width:430px;font-weight:500;color:var(--txt);cursor:pointer;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.t-title:hover{color:var(--pri)}
+tr.detail-row td{background:var(--bg);padding:12px 18px 14px 58px}
+.detail-grid{display:flex;gap:24px;flex-wrap:wrap;font-size:12.5px;color:var(--txt2)}
+.detail-grid b{color:var(--txt);font-weight:600}
+.src{font-size:12px;color:var(--txt2)}
+.row-del{opacity:0;border:none;background:none;color:var(--txt3);width:28px;height:28px;border-radius:var(--r-s);display:grid;place-items:center}
+tr.main-row:hover .row-del{opacity:1}
+.row-del:hover{color:var(--bad);background:var(--bad-soft)}
+.footbar{display:flex;justify-content:space-between;align-items:center;margin-top:20px}
+.fgroup{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:20px 22px;margin-bottom:14px}
+.fgroup h3{font-size:14.5px;margin-bottom:10px}
+.fgroup .hint{color:var(--txt2);font-size:12.5px;margin-bottom:8px}
+.conn{border-radius:var(--r-m);padding:10px 14px;font-size:13px;margin-top:10px}
+.conn.ok{background:var(--ok-soft);border:1px solid #99F6E4;color:#115E59}
+.conn.err{background:var(--bad-soft);border:1px solid #FECACA;color:#991B1B}
+.conn.wait{background:var(--bg);border:1px solid var(--bd);color:var(--txt2)}
+.mlist{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.mlist span{font-size:11px;background:var(--bg);border:1px solid var(--bd);border-radius:99px;padding:2px 8px;color:var(--txt2)}
+.opt-card{border:1.5px solid var(--bd);border-radius:var(--r-l);padding:16px 18px;cursor:pointer;transition:all .12s;margin-bottom:10px}
+.opt-card:hover{border-color:var(--bd2)}
+.opt-card.on{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri);background:var(--pri-soft)}
+.opt-card b{font-size:14px;display:block;margin-bottom:4px}
+.opt-card p{font-size:12.5px;color:var(--txt2)}
+.opt-card.on p{color:#3730A3}
+.keymask{display:flex;gap:8px;align-items:center}
+.keymask input{flex:1}
+.keyinfo{font-size:12px;color:var(--txt2);margin-top:6px}
+.summary td th,.summary th{width:130px;color:var(--txt2);font-weight:500}
+.lookup-item{border:1px solid var(--bd);border-radius:var(--r-m);padding:10px 12px;margin-bottom:8px;font-size:12.5px;color:var(--txt2)}
+.lookup-item b{color:var(--txt);font-size:13px;display:block}
+.lookup-item .src-tag{font-size:10.5px;background:var(--pri-soft);color:var(--pri);border-radius:99px;padding:1px 8px;margin-left:6px}
+.lookup-item.err{border-color:#FECACA;background:var(--bad-soft)}
+/* ================= 分析工作台 ================= */
+.run-phase{display:flex;align-items:center;margin-bottom:14px}
+.run-stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.rstat{font-size:12px;color:var(--txt2);background:var(--bg);border:1px solid var(--bd);border-radius:99px;padding:3px 12px}
+.rstat b{color:var(--txt)}
+tr.row-fail td{background:var(--warn-soft)}
+.status{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:99px;white-space:nowrap}
+.st-wait{background:var(--bg);color:var(--txt3);border:1px solid var(--bd)}
+.st-run{background:var(--run-soft);color:var(--run)}
+.st-done{background:var(--ok-soft);color:var(--ok)}
+.st-fail{background:var(--warn-soft);color:var(--warn)}
+.paused-bar{background:var(--warn-soft);border:1px solid var(--warn-bd);color:var(--warn);border-radius:var(--r-m);padding:10px 14px;font-size:13px;margin:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.err-bar{background:var(--bad-soft);border:1px solid #FECACA;color:#991B1B;border-radius:var(--r-m);padding:10px 14px;font-size:13px;margin:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.guide-card{background:var(--pri-soft);border:1px solid #C7D2FE;border-radius:var(--r-l);padding:16px 20px;margin:12px 0}
+.guide-card b{font-size:13.5px}
+.guide-card p{font-size:12.5px;color:#3730A3;margin:6px 0 10px}
+.ckpt-table td{padding:7px 10px;font-size:12.5px}
+/* ================= 结果页 ================= */
+#page-results{padding:0;max-width:none;overflow:hidden}
+.work{display:grid;grid-template-columns:208px minmax(0,1fr);flex:1;min-height:0}
+.work.panel-open{grid-template-columns:208px minmax(0,1fr) 352px}
+@media(min-width:1440px){.work{grid-template-columns:208px minmax(0,1fr) 352px}.work.panel-closed{grid-template-columns:208px minmax(0,1fr)}}
+.res-tabs{display:flex;gap:6px;padding:14px 34px 0;background:var(--surface);border-bottom:1px solid var(--bd)}
+.demo-bar{background:var(--warn-soft);border-bottom:1px solid var(--warn-bd);color:var(--warn);font-size:12.5px;padding:8px 34px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.demo-bar b{font-weight:700}
+.rnav{grid-column:1;border-right:1px solid var(--bd);background:var(--surface);padding:20px 12px;overflow-y:auto}
+.report{grid-column:2}
+.epanel{grid-column:3}
+.rnav-t{font-size:11px;color:var(--txt3);letter-spacing:.6px;padding:0 10px 8px}
+.rnav-item{padding:8px 10px;border-radius:var(--r-m);font-size:13px;color:var(--txt2);cursor:pointer;display:flex;gap:8px;align-items:center;margin-bottom:2px;transition:background .12s,color .12s}
+.rnav-item:hover{background:var(--bg);color:var(--txt)}
+.rnav-item.on{background:var(--pri-soft);color:var(--pri);font-weight:600}
+.rnav-item .gn{font-size:11px;font-weight:700;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-s);padding:1px 6px;color:var(--txt2);flex-shrink:0}
+.rnav-item.on .gn{background:#fff;border-color:transparent;color:var(--pri)}
+.rnav-item .wtag{font-size:10px;color:var(--warn);background:var(--warn-soft);border-radius:99px;padding:1px 7px;margin-left:auto;white-space:nowrap}
+.report{padding:24px 34px 60px;overflow-y:auto;min-width:0}
+.disc{display:flex;gap:8px;align-items:center;color:var(--txt2);font-size:12.5px;background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-m);padding:8px 14px;margin-bottom:20px}
+.disc svg{width:14px;height:14px;color:var(--warn);flex-shrink:0}
+.report-head{margin-bottom:18px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.report-head h1{font-size:20px;font-weight:700}
+.report-head .meta{color:var(--txt2);font-size:12.5px;margin-top:4px}
+.panel-toggle{font-size:12.5px;font-weight:600;color:var(--pri);background:var(--pri-soft);border:1px solid transparent;border-radius:99px;padding:6px 14px}
+.panel-toggle:hover{border-color:var(--pri)}
+.ovg{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:24px}
+@media(min-width:1440px){.ovg{grid-template-columns:repeat(4,1fr)}}
+.ov{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:14px 16px}
+.ov .n{font-size:22px;font-weight:700}
+.ov .l{color:var(--txt2);font-size:12px;margin-top:2px}
+.ov.hl .n{color:var(--pri)}
+.gap{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:22px 24px;margin-bottom:16px;scroll-margin-top:16px;cursor:pointer;transition:border-color .12s,box-shadow .12s}
+.gap:hover{border-color:var(--bd2);box-shadow:var(--sh1)}
+.gap.sel{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}
+.gap.weak{border-left:3px solid var(--warn);opacity:.92}
+.gap.weak h3{color:var(--txt2)}
+/* 图谱节点悬停摘要卡 */
+.map-tip{position:fixed;z-index:60;max-width:280px;background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-m);box-shadow:var(--sh2);padding:10px 12px;font-size:12px;color:var(--txt2);line-height:1.6;pointer-events:none}
+.map-tip b{color:var(--txt);font-size:12.5px}
+.gap-top{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.gnum{font-size:11px;font-weight:700;background:var(--pri-soft);color:var(--pri);border-radius:var(--r-s);padding:3px 8px;flex-shrink:0}
+.gweak{font-size:11px;font-weight:600;color:var(--warn);background:var(--warn-soft);border-radius:99px;padding:3px 10px}
+.gap h3{font-size:15.5px;font-weight:600;line-height:1.5}
+.gap .concl{color:var(--txt);font-size:13.5px;margin:8px 0 14px}
+.evline{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.cells{display:flex;gap:4px;flex-wrap:wrap}
+.cell{width:14px;height:14px;border-radius:4px}
+.cell.s{background:var(--ok)}
+.cell.c{background:#EA9A3D}
+.evline .lbl{font-size:12px;color:var(--txt2)}
+.rep-note{font-size:11.5px;color:var(--txt3);margin:0 0 8px;display:flex;align-items:center;gap:6px}
+.rep-note svg{width:12px;height:12px;flex-shrink:0}
+.anchor{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--bd);border-radius:var(--r-m);margin-bottom:8px;cursor:pointer;font-size:12.5px;color:var(--txt2);transition:all .12s}
+.anchor:hover{border-color:var(--pri);color:var(--txt);background:var(--pri-soft)}
+.anchor svg{width:14px;height:14px;flex-shrink:0}
+.anchor .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.anchor .y{font-size:11px;color:var(--txt3)}
+.dot{width:8px;height:8px;border-radius:99px;flex-shrink:0}
+.dot.s{background:var(--ok)}
+.dot.c{background:#EA9A3D}
+.ctag{font-size:10px;font-weight:600;color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-bd);border-radius:99px;padding:1px 7px;white-space:nowrap}
+.epanel{border-left:1px solid var(--bd);background:var(--surface);padding:20px 22px 30px;overflow-y:auto;display:none}
+.work.panel-open .epanel{display:block}
+.epanel-t{font-size:11px;color:var(--txt3);letter-spacing:.6px;margin-bottom:14px}
+.e-title{font-size:15px;font-weight:700;line-height:1.5;margin-bottom:6px}
+.e-sub{font-size:12px;color:var(--txt2);margin-bottom:16px}
+.e-sec{font-size:12px;color:var(--txt3);letter-spacing:.4px;margin:16px 0 8px;font-weight:600}
+.cite{background:var(--bg);border-left:3px solid var(--pri);border-radius:0 var(--r-m) var(--r-m) 0;padding:12px 14px;margin-bottom:10px}
+.cite.contra{border-left-color:#EA9A3D}
+.cite .q{font-size:13px;color:var(--txt);line-height:1.75}
+.cite .src{font-size:11.5px;color:var(--txt3);margin-top:6px}
+.cite .src b{color:var(--txt2);font-weight:500}
+.e-tagline{font-size:11px;color:var(--txt3);margin-top:14px;display:flex;gap:6px;align-items:flex-start}
+.e-tagline svg{width:12px;height:12px;flex-shrink:0;margin-top:2px}
+.ask{margin-top:22px;border-top:1px solid var(--bd);padding-top:18px}
+.ask-t{font-size:13px;font-weight:600;margin-bottom:8px}
+.ask textarea{width:100%;border:1px solid var(--bd);border-radius:var(--r-m);padding:10px 12px;font-size:13px;min-height:64px;resize:vertical}
+.ask textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--pri-soft)}
+.ask-ans{background:var(--bg);border-radius:var(--r-m);padding:12px 14px;font-size:12.5px;color:var(--txt);margin-top:12px;line-height:1.7}
+.ask-ans b{font-size:11px;color:var(--txt3);display:block;margin-bottom:6px;letter-spacing:.4px}
+.ep-fab{position:fixed;right:24px;bottom:24px;z-index:30;display:none}
+body:not(.panel-open) .ep-fab{display:inline-flex}
+.fab-btn{font-size:12.5px;font-weight:600;color:#fff;background:var(--pri);border:none;border-radius:99px;padding:9px 18px;box-shadow:var(--sh2)}
+.fab-btn:hover{background:var(--pri-h)}
+.tab{padding:8px 16px;cursor:pointer;border-radius:var(--r-m) var(--r-m) 0 0;color:var(--txt2);font-size:13.5px}
+.tab.on{color:var(--pri);font-weight:600;border-bottom:3px solid var(--pri);margin-bottom:-1px}
+.topic{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:22px 24px;margin-bottom:16px}
+.topic h3{font-size:15.5px;margin-bottom:4px}
+.rq{background:var(--pri-soft);border-left:3px solid var(--pri);border-radius:0 var(--r-m) var(--r-m) 0;padding:12px 16px;margin:12px 0;font-size:13.5px;color:#3730A3;font-weight:500}
+.map-tools{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center}
+.map-tools .legend{font-size:11.5px;color:var(--txt2);background:var(--surface);border:1px solid var(--bd);border-radius:99px;padding:3px 10px}
+#mapSvg{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);cursor:grab;user-select:none}
+#mapSvg.grabbing{cursor:grabbing}
+/* ================= 通知 ================= */
+.notif-item{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--bd);padding:8px 0;font-size:13px}
+.notif-item .t{color:var(--txt3);white-space:nowrap}
+</style>
+</head>
+<body>
+
+<!-- ================= 登录/注册（双栏品牌页） ================= -->
+<div id="authWrap" class="auth">
+  <div class="auth-brand">
+    <div class="bmark">RG</div>
+    <h1>从文献中，发现<br>尚未被回答的研究问题。</h1>
+    <div class="sub">ResearchGap 帮助研究生把一批文献变成研究缺口与候选选题——每条结论都可溯源到证据卡。</div>
+    <div class="auth-points">
+      <div class="auth-point"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3l4 4 4-4h3a2 2 0 0 0 2-2Z"/></svg>上传 ≤50 篇 PDF / 题录 / 摘要，三种方式建立文献库</div>
+      <div class="auth-point"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/></svg>服务端四段式 AI 管线：证据抽取 → 主题聚类 → 缺口推导 → 选题建议，关闭浏览器任务照跑</div>
+      <div class="auth-point"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.6 7.6a2 2 0 1 0 2.83 2.83L21 7.99V2h-5.99l-6.44 6.44"/><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/></svg>API Key 服务端加密托管（AES-256-GCM）：任何页面不保存明文，可随时查看（掩码）、更换、删除</div>
+    </div>
+    <div class="foot">MVP · 服务端管线 · Key 加密托管</div>
+  </div>
+  <div class="auth-form">
+    <div class="mhead"><div class="brand-mark">RG</div><span>ResearchGap</span></div>
+    <div class="auth-tabs"><button class="on" id="authTabL" onclick="authMode('login')">登录</button><button id="authTabR" onclick="authMode('reg')">注册</button></div>
+    <label>邮箱</label><input id="email" type="email" placeholder="you@example.com">
+    <label>密码</label><input id="password" type="password" placeholder="至少 8 位">
+    <div class="code-hint" id="authHint"></div>
+    <button class="btn btn-pri" style="width:100%;justify-content:center" id="authBtn" onclick="doAuth()">登录</button>
+    <div class="auth-guest"><a onclick="openDemo()">查看演示数据（只读示例 · 非真实分析 · 无需登录）</a></div>
+    <div class="auth-legal">登录即表示同意 <a onclick="showDoc('privacy')">隐私声明</a> 与 <a onclick="showDoc('terms')">服务条款（示例）</a></div>
+  </div>
+</div>
+
+<!-- ================= 应用框架 ================= -->
+<div id="appFrame" class="frame hidden">
+  <aside class="side" id="sideNav">
+    <div class="brand"><div class="brand-mark">RG</div><div class="brand-name">ResearchGap</div></div>
+    <div class="nav-item on" onclick="goProjects()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/></svg>我的研究项目</div>
+    <div class="nav-item" onclick="showDoc('byok')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.6 7.6a2 2 0 1 0 2.83 2.83L21 7.99V2h-5.99l-6.44 6.44"/><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/></svg>帮助与指引</div>
+    <div id="sideCur" class="hidden"></div>
+    <div class="side-sec">服务说明</div>
+    <div class="quota"><b>ResearchGap 云端版</b><p>分析管线在服务端执行：关闭浏览器任务照跑，重开页面可恢复进度。免费额度计次即将上线。</p></div>
+    <button class="btn btn-ghost collapse-btn" onclick="toggleSide()" style="justify-content:center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="crumb" id="crumb"><span>我的研究项目</span></div>
+      <div class="top-right">
+        <span id="modeBadge" class="mock-badge byok">服务端分析 · Key 加密托管</span>
+        <button class="icon-btn" title="通知" onclick="openNotif()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a6 6 0 0 0-4 10.5V17h8v-3.5A6 6 0 0 0 12 3Z"/><path d="M9 21h6"/></svg><span class="dot hidden" id="bellDot">0</span></button>
+        <div class="avatar" id="avatarBtn" onclick="toggleAvatarMenu(event)">?</div>
+      </div>
+    </div>
+
+    <!-- 项目空间 -->
+    <div id="page-projects" class="page hidden">
+      <div class="page-head">
+        <div><h1>我的研究项目</h1><div class="desc">每个项目对应一个课题：建立文献库 → AI 四段式分析 → 获得缺口报告与候选选题。分析在服务端执行，关闭浏览器任务照跑。</div></div>
+        <button class="btn btn-pri" onclick="openModal('newProjModal')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新建项目</button>
+      </div>
+      <div id="projGrid" class="proj-grid"></div>
+      <div id="projEmpty" class="empty hidden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+        <b>还没有研究项目</b>
+        <p>新建一个项目，导入你收集的一批文献（≤50 篇），AI 将帮你找出研究缺口并推导候选选题。</p>
+        <button class="btn btn-pri" onclick="openModal('newProjModal')">＋ 新建第一个项目</button>
+      </div>
+      <div style="margin-top:28px;text-align:center"><a style="font-size:12px;color:var(--txt3);cursor:pointer" onclick="openDemo()">查看演示数据 · 非真实分析（只读示例）</a></div>
+    </div>
+
+    <!-- 配置工作区：文献库 → 模型配置 → 启动分析 -->
+    <div id="page-config" class="page hidden">
+      <div class="stepper">
+        <div class="step on" id="st1"><div class="step-n">1</div><div class="step-t">添加文献</div></div>
+        <div class="step-line"></div>
+        <div class="step" id="st2"><div class="step-n">2</div><div class="step-t">模型配置</div></div>
+        <div class="step-line"></div>
+        <div class="step" id="st3"><div class="step-n">3</div><div class="step-t">启动分析</div></div>
+      </div>
+      <div class="page-head"><div><h1 id="cfgTitle">添加文献</h1><div class="desc" id="cfgDesc"></div></div></div>
+
+      <!-- 阶段 1：文献库 -->
+      <div id="cfg1">
+        <div class="seg" id="litSeg">
+          <button class="on" onclick="segTab(this,'pdf')">上传 PDF 文件</button>
+          <button onclick="segTab(this,'bib')">DOI / BibTeX 题录</button>
+          <button onclick="segTab(this,'abs')">粘贴摘要文本</button>
+        </div>
+        <div id="pane-pdf">
+          <div class="drop" id="dropZone" onclick="document.getElementById('fileInput').click()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3"/><path d="m6 11 6-6 6 6"/><path d="M19 21H5a2 2 0 0 1-2-2v-3"/></svg>
+            <b id="dropTitle">拖拽 PDF 文件到此处，或点击选择文件</b>
+            <div class="hint">支持多选。文件将上传至服务端，由服务端解析全文文本（解析失败/加密/扫描件将降级为题录模式，不拒收整批）；上传缓冲解析后立即丢弃，原文不落盘。</div>
+            <input type="file" id="fileInput" accept=".pdf" multiple style="display:none" onchange="handleFiles(this.files)">
+          </div>
+          <div id="uplBox" class="fgroup hidden" style="margin-top:14px">
+            <div class="row" style="justify-content:space-between"><b id="uplName" style="font-size:13px;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b><span id="uplState" style="font-size:12.5px;color:var(--txt2)">上传中…</span></div>
+            <div class="progress" style="margin-top:8px"><i id="uplBar" style="width:0%"></i></div>
+          </div>
+          <div class="limits"><span class="limit">单批 ≤ 50 篇</span><span class="limit">单篇 ≤ 50 MB</span><span class="limit">仅支持 PDF</span><span class="limit">加密 / 扫描 PDF 将降级</span></div>
+        </div>
+        <div id="pane-bib" class="fgroup hidden">
+          <h3>粘贴 DOI 列表或 BibTeX 条目</h3>
+          <div class="hint">每行一条 DOI，或整段 BibTeX（单次粘贴 ≤100 条）。题录字段由服务端本地解析（不经外部 API）；仅含 DOI 的条目没有摘要，分析时将降级为题录卡。可先用「查询 DOI 元数据」实时抓取标题/作者/摘要预览后入库。</div>
+          <textarea id="bibInput" placeholder="10.1234/example.2025&#10;或整段 BibTeX：&#10;@article{demo2024, title={...}, year={2024}, abstract={...}}"></textarea>
+          <div class="row" style="margin-top:10px;flex-wrap:wrap">
+            <button class="btn btn-sec" onclick="importBib()">解析并加入清单</button>
+            <button class="btn btn-pri" onclick="lookupDois()">查询 DOI 元数据（预览后入库）</button>
+          </div>
+          <div id="lookupBox" class="hidden" style="margin-top:14px">
+            <div style="font-size:13.5px;font-weight:600;margin-bottom:8px">DOI 元数据预览（Semantic Scholar → OpenAlex 双源）</div>
+            <div id="lookupList"></div>
+            <div class="row" style="margin-top:10px"><button class="btn btn-pri" id="lookupAddBtn" onclick="confirmLookupImport()">全部入库</button><button class="btn btn-sec" onclick="clearLookup()">清除预览</button></div>
+          </div>
+        </div>
+        <div id="pane-abs" class="fgroup hidden">
+          <h3>粘贴「标题 + 摘要」文本</h3>
+          <div class="hint">第一行为标题，其后为摘要（单条 ≤5000 字符）；多条文献用空行分隔。适合无法获取 PDF、仅有文摘的情况。</div>
+          <textarea id="absInput" placeholder="大语言模型在本科编程教学中的应用综述&#10;摘要：本文系统梳理了……"></textarea>
+          <button class="btn btn-sec" style="margin-top:10px" onclick="importAbs()">加入清单</button>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><b>文献清单</b><span class="cnt" id="cnt">0 / 50 篇</span></div>
+          <button class="btn btn-danger" onclick="askClear()">清空全部</button></div>
+          <table><thead><tr><th style="width:44px">#</th><th>标题 / 文件名</th><th style="width:120px">来源类型</th><th style="width:64px">语种</th><th style="width:88px">大小</th><th style="width:110px">状态</th><th style="width:44px"></th></tr></thead><tbody id="tbody"></tbody></table>
+        </div>
+        <div class="footbar">
+          <div style="color:var(--txt2);font-size:12.5px">文献与 PDF 上传后由服务端保存与解析；分析任务在服务端执行，关闭浏览器不影响进度。</div>
+          <button class="btn btn-pri" onclick="cfgStage(2)">下一步：模型配置 →</button>
+        </div>
+      </div>
+
+      <!-- 阶段 2：模型配置 -->
+      <div id="cfg2" class="hidden" style="max-width:720px">
+        <div class="fgroup">
+          <h3>模型服务商与接口</h3>
+          <div class="hint">BYOK：分析费用由你自己的 API Key 承担。Key 保存后由服务端加密托管，服务端直调你指定的 OpenAI 兼容接口，任何页面均不保存明文。</div>
+          <label>接口地址</label>
+          <select id="apiBase" onchange="document.getElementById('customBaseWrap').classList.toggle('hidden',this.value!=='custom')">
+            <option value="https://api.deepseek.com/v1">DeepSeek（默认）</option>
+            <option value="https://api.openai.com/v1">OpenAI 官方</option>
+            <option value="https://api.moonshot.cn/v1">Kimi（月之暗面）</option>
+            <option value="custom">自定义（OpenAI 兼容）</option>
+          </select>
+          <div id="customBaseWrap" class="hidden"><label>自定义接口地址</label><input id="customBase" placeholder="https://your-proxy.example.com/v1"></div>
+          <label>模型名称</label><input id="model" value="deepseek-chat">
+        </div>
+        <div class="fgroup">
+          <h3>API Key（服务端加密托管）</h3>
+          <div class="keymask"><input id="apikey" type="password" placeholder="输入新 Key 后点击「保存 Key」（已保存的 Key 不回显明文）"><button class="btn btn-sec small" onclick="toggleKeyMask()" id="maskBtn">显示</button></div>
+          <div class="keyinfo" id="keyInfo">加载中…</div>
+          <div class="row" style="margin-top:10px;flex-wrap:wrap">
+            <button class="btn btn-pri" onclick="saveKey()">保存 Key</button>
+            <button class="btn btn-sec" onclick="testConn()">测试连接</button>
+            <button class="btn btn-ghost" onclick="showDoc('byok')">如何申请 API Key？</button>
+            <button class="btn btn-danger" onclick="delKey()" id="delKeyBtn" disabled>删除 Key</button>
+          </div>
+          <div id="connResult"></div>
+        </div>
+        <div class="fgroup">
+          <h3>报告输出语言</h3>
+          <div class="row"><label style="display:flex;gap:6px;align-items:center"><input type="radio" name="lang" value="中文" checked style="width:auto">中文报告</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="lang" value="英文" style="width:auto">English Report</label></div>
+        </div>
+        <div class="footbar"><button class="btn btn-ghost" onclick="cfgStage(1)">← 返回添加文献</button>
+        <button class="btn btn-pri" onclick="cfgStage(3)">下一步：启动分析 →</button></div>
+      </div>
+
+      <!-- 阶段 3：启动分析 -->
+      <div id="cfg3" class="hidden" style="max-width:760px">
+        <div class="fgroup">
+          <h3>分析前确认</h3>
+          <table class="summary"><tbody>
+            <tr><th>文献数量</th><td id="sumPapers">0 篇</td></tr>
+            <tr><th>预估 token 消耗</th><td id="sumToken">—</td></tr>
+            <tr><th>熔断保护</th><td id="sumBreaker">—</td></tr>
+            <tr><th>模型</th><td id="sumModel">未配置</td></tr>
+            <tr><th>Key 状态</th><td id="sumKey">未保存</td></tr>
+            <tr><th>输出语言</th><td id="sumLang">中文</td></tr>
+            <tr><th>免费额度</th><td id="sumQuota">计次功能即将上线</td></tr>
+          </tbody></table>
+        </div>
+        <div class="fgroup">
+          <h3>确认点模式</h3>
+          <div class="opt-card on" id="optAuto" onclick="pickCkpt('auto')"><b>默认：自动通过确认点</b><p>证据抽取与聚类完成后自动继续，全程无需值守。适合赶时间。</p></div>
+          <div class="opt-card" id="optStep" onclick="pickCkpt('step')"><b>逐步确认</b><p>证据抽取后、聚类后各暂停一次，由你核对再继续。适合想仔细核查的场合。</p></div>
+        </div>
+        <div class="note" style="background:var(--pri-soft);border:1px solid #C7D2FE;color:#3730A3;border-radius:var(--r-m);padding:10px 14px;font-size:13px">分析任务在服务端执行：提交后立即返回，管线在后台运行，关闭浏览器任务照跑，重开页面可从进度页恢复（断点续跑）。文献正文仅在分析期间暂存于服务端数据库，任务进入终态后立即清除。实际 token 用量超过预估 ×1.5 时将自动暂停并请你确认。</div>
+        <button class="btn btn-pri" style="width:100%;justify-content:center;padding:12px" id="startBtn" onclick="startAnalysis()">启动分析</button>
+      </div>
+    </div>
+
+    <!-- 分析工作台 -->
+    <div id="page-run" class="page full hidden">
+      <div class="row" style="justify-content:space-between;margin-bottom:14px">
+        <button class="btn btn-ghost" onclick="goProjects()">← 返回项目列表</button>
+        <span style="color:var(--txt2);font-size:12.5px">分析在服务端执行，关闭页面不影响进度 · 返回列表后可随时回来查看</span>
+      </div>
+      <div class="page-head" style="margin-bottom:16px"><div><h1 id="runTitle">分析进行中</h1><div class="desc" id="runSub"></div></div></div>
+      <div class="fgroup">
+        <div class="run-phase" id="runTimeline"></div>
+        <div class="progress"><i id="runBar" style="width:0%"></i></div>
+        <div class="row" style="justify-content:space-between;margin-top:8px"><span id="runPhase" style="font-weight:600">准备中…</span><span id="runTimer" style="color:var(--txt3);font-size:12px"></span></div>
+        <div class="run-stats" id="runStats"></div>
+      </div>
+      <div id="ckptNote" class="guide-card hidden"></div>
+      <div id="pausedBar" class="paused-bar hidden"><b>任务已暂停</b><span id="pausedMsg">（逐步确认模式）：正在等待你完成确认点操作。</span><button class="btn btn-pri small" onclick="resumeCkpt()">返回确认点</button></div>
+      <div id="errBar" class="err-bar hidden"><b>分析失败</b><span id="errMsg"></span><button class="btn btn-sec small" onclick="retryRun()">重新分析</button></div>
+      <div id="guideCard" class="guide-card hidden"><b>👋 第一次使用？系统刚刚完成了这些事：</b>
+        <p>① 服务端逐篇抽取证据卡：研究问题、方法、关键发现、局限与依据句；② 解析或抽取失败的篇目自动降级为「题录卡」（仅用标题+摘要参与分析），已标黄；③ 文献正文仅在分析期间暂存于服务端，任务进入终态后立即清除。点击任意一行可查看状态。</p>
+        <button class="btn btn-sec small" onclick="$('guideCard').classList.add('hidden')">我知道了</button></div>
+      <div class="panel">
+        <div class="panel-head"><b>逐篇进度</b><span class="cnt" id="runCount"></span></div>
+        <table><thead><tr><th style="width:44px">#</th><th>文献</th><th style="width:110px">阶段</th><th style="width:110px">状态</th><th>说明</th></tr></thead><tbody id="runBody"></tbody></table>
+      </div>
+      <div id="runDoneWrap" class="hidden" style="text-align:center;margin:20px">
+        <button class="btn btn-pri" id="runDoneBtn" style="font-size:15px;padding:12px 28px" onclick="openResults(CURRENT.id)">查看分析结果</button>
+        <div style="margin-top:10px"><button class="btn btn-ghost" onclick="goProjects()">返回项目列表</button></div>
+      </div>
+    </div>
+
+    <!-- 结果页 -->
+    <div id="page-results" class="page hidden" style="display:flex;flex-direction:column">
+      <div id="demoBar" class="demo-bar hidden"><b>演示数据 · 非真实分析</b><span>以下内容为内置示例数据集，仅用于预览报告形态与交互，不代表任何真实分析结果，也不写入任何用户项目。</span><button class="btn btn-sec small" onclick="exitDemo()">退出演示</button></div>
+      <div class="res-tabs">
+        <div class="tab on" id="rt1" onclick="resTab(1)">缺口报告</div>
+        <div class="tab" id="rt2" onclick="resTab(2)">候选选题</div>
+        <div class="tab" id="rt3" onclick="resTab(3)">主题图谱</div>
+      </div>
+      <div class="work" id="resWork">
+        <nav class="rnav" id="rnav"></nav>
+        <main class="report" id="report"></main>
+        <aside class="epanel" id="epanel">
+          <div class="epanel-t">证据详情</div>
+          <div id="epBody"></div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="ep-fab"><button class="fab-btn" onclick="toggleResPanel()">证据详情 ◂</button></div>
+
+<!-- ================= 弹窗 ================= -->
+<div id="newProjModal" class="modal-mask hidden"><div class="modal">
+  <h3>新建项目</h3>
+  <label>项目名称</label><input id="projName" placeholder="例如：知识图谱在职业教育中的应用调研">
+  <div class="acts"><button class="btn btn-sec" onclick="closeModal()">取消</button><button class="btn btn-pri" onclick="createProj()">创建</button></div>
+</div></div>
+
+<div id="notifModal" class="modal-mask hidden"><div class="modal">
+  <h3>通知中心</h3>
+  <div id="notifList"></div>
+  <div class="acts"><button class="btn btn-sec" onclick="closeModal()">关闭</button></div>
+</div></div>
+
+<div id="ckpt1Modal" class="modal-mask hidden"><div class="modal">
+  <h3>确认点 ①：证据抽取核对</h3>
+  <p style="color:var(--txt2);font-size:13px;margin-bottom:10px">系统已完成逐篇证据抽取。成功的篇目生成了证据卡；失败篇已降级为题录卡。请核对：</p>
+  <table class="ckpt-table"><thead><tr><th style="width:44px">#</th><th>文献</th><th>抽取结果</th></tr></thead><tbody id="ckpt1Body"></tbody></table>
+  <div class="acts"><button class="btn btn-sec" id="ckpt1Back" onclick="backFromCkpt()">回看清单</button><button class="btn btn-pri" onclick="confirmCkpt(1)">确认，进入主题聚类</button></div>
+</div></div>
+
+<div id="ckpt2Modal" class="modal-mask hidden"><div class="modal">
+  <h3>确认点 ②：主题聚类核对</h3>
+  <div id="ckpt2Body"></div>
+  <div class="acts"><button class="btn btn-pri" onclick="confirmCkpt(2)">确认，开始缺口推导</button></div>
+</div></div>
+
+<div id="breakerModal" class="modal-mask hidden"><div class="modal">
+  <h3>⚠ Token 用量已达熔断线，任务已暂停</h3>
+  <p style="color:var(--txt2);font-size:13px">为保护你的 API 额度，实际 token 消耗超过预估 ×1.5 时自动暂停。当前用量如下：</p>
+  <table class="summary" style="margin:10px 0"><tbody>
+    <tr><th>已消耗</th><td id="brkUsed">—</td></tr>
+    <tr><th>启动时预估</th><td id="brkEst">—</td></tr>
+    <tr><th>熔断线</th><td id="brkLine">—</td></tr>
+    <tr><th>已完成进度</th><td id="brkProg">—</td></tr>
+  </tbody></table>
+  <p style="color:var(--txt2);font-size:12.5px">「继续分析」将放宽熔断线一档并由服务端继续管线（已完成篇目不会重跑）；「终止」将保留已产出的部分结果。</p>
+  <div class="acts"><button class="btn btn-danger" onclick="breakerAbort()">终止并保留部分结果</button><button class="btn btn-pri" onclick="breakerContinue()">继续分析（放宽熔断线）</button></div>
+</div></div>
+
+<div id="clearModal" class="modal-mask hidden"><div class="modal">
+  <h3>清空全部文献？</h3><p id="clearMsg" style="color:var(--txt2);font-size:13px"></p>
+  <div class="acts"><button class="btn btn-sec" onclick="closeModal()">取消</button><button class="btn btn-danger" onclick="doClear()">确认清空</button></div>
+</div></div>
+
+<div id="docModal" class="modal-mask hidden"><div class="modal"><div id="docBody"></div>
+  <div class="acts"><button class="btn btn-sec" onclick="closeModal()">关闭</button></div>
+</div></div>
+
+<script>
+/* ============================================================
+ * ResearchGap 前端 v2.0 —— 服务端 API 化（管线与数据全部在服务端）
+ * 结构：0 全局状态与会话 / 1 工具 / 2 API 客户端（401 拦截 + 冷启动重试） /
+ *       3 认证 / 4 通知 / 5 项目 / 6 配置工作区（文献/Key/启动） /
+ *       7 分析工作台（轮询/确认点/熔断） / 8 结果页 / 9 演示数据 / 10 文档 / 11 启动
+ * ============================================================ */
+
+/* ================= 0. 全局状态与会话 ================= */
+const LS_AUTH="rg_session_v2";
+const LS_GUIDE="rg_guide_seen_v2";
+let AUTH={token:null,email:null,expiresAt:null};   /* 会话：内存 + localStorage（带过期） */
+let PROJECTS=[];            /* 项目列表（来自 /api/projects） */
+let CURRENT=null;           /* 当前打开的项目 {id,name,papers:[]} */
+let TASK=null;              /* 当前查看的分析任务 {id,pid,...} */
+let RES=null;               /* 当前结果对象（/result 或演示数据） */
+let DEMO=false;             /* 演示模式（只读内置数据集，不调用分析接口） */
+let CFGKEY={has_key:false,masked:null,key_broken:false,config:null};
+let STATUS_CACHE={};        /* 项目卡片用的任务状态缓存（taskId -> status） */
+let RES_CACHE={};           /* 已完成项目的结果缓存（taskId -> result） */
+let ckptMode="auto";        /* 确认点模式选择 */
+let NOTIF=[];               /* 站内通知（仅本次会话内存） */
+let lookupPrev=[];          /* DOI 元数据预览缓存 */
+function loadSession(){
+ try{const s=JSON.parse(localStorage.getItem(LS_AUTH)||"null");
+  if(s&&s.token&&s.email&&s.expiresAt&&new Date(s.expiresAt)>new Date())AUTH=s;
+  else AUTH={token:null,email:null,expiresAt:null};
+ }catch(e){AUTH={token:null,email:null,expiresAt:null}}
+}
+function saveSession(){localStorage.setItem(LS_AUTH,JSON.stringify(AUTH))}
+function clearSession(){AUTH={token:null,email:null,expiresAt:null};localStorage.removeItem(LS_AUTH)}
+
+/* ================= 1. 工具 ================= */
+function $(id){return document.getElementById(id)}
+function toast(m,dur){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),dur||2600)}
+function openModal(id){$(id).classList.remove("hidden")}
+function closeModal(){document.querySelectorAll(".modal-mask").forEach(m=>m.classList.add("hidden"))}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
+function nowTime(){return new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})}
+function fmtTime(iso){try{return new Date(iso).toLocaleString("zh-CN")}catch(e){return String(iso||"")}}
+function hidePages(){document.querySelectorAll(".page").forEach(p=>p.classList.add("hidden"))}
+function toggleSide(){$("appFrame").classList.toggle("collapsed")}
+/* 标题归一化 + 四级宽松匹配（结果页证据锚点渲染用，与服务端逻辑一致） */
+function normTitle(s){
+ try{return String(s||"").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"")}
+ catch(e){return String(s||"").toLowerCase().replace(/[^0-9a-z一-龥぀-ヿ가-힯]/g,"")}
+}
+function strList(v){return Array.isArray(v)?v.map(x=>{
+ if(x&&typeof x==="object")return String(x.title||x.name||"").trim();
+ return String(x).trim()}).filter(Boolean):[]}
+function arrOfStr(v){return Array.isArray(v)?v.map(x=>String(x)).filter(Boolean):[]}
+function matchCard(cards,t){
+ if(!t)return null;
+ let c=cards.find(x=>x.title===t);
+ if(c)return c;
+ const want=normTitle(t);
+ if(!want)return null;
+ c=cards.find(x=>normTitle(x.title)===want);
+ if(c)return c;
+ c=cards.find(x=>{const a=normTitle(x.title);
+  return(a.length>=8&&want.includes(a))||(want.length>=8&&a.includes(want))});
+ if(c)return c;
+ let best=null,bestN=0;
+ cards.forEach(x=>{const a=normTitle(x.title);
+  const lim=Math.min(a.length,want.length);let n=0;
+  while(n<lim&&a[n]===want[n])n++;
+  if(n>=12&&n>bestN){best=x;bestN=n}});
+ return best;
+}
+/* 接口地址归一：去尾斜杠；若误填了完整端点则剥掉 */
+function normalizeBase(b){b=(b||"").trim().replace(/\/+$/,"");if(b.endsWith("/chat/completions"))b=b.slice(0,-"/chat/completions".length);return b}
+/* token 预估（与服务端同口径：文献数×2500+8000，熔断线 ×1.5） */
+function estTokens(n){return n*2500+8000}
+
+/* ================= 2. API 客户端 ================= */
+/* Base URL：?api= 参数 > window.RG_API_BASE > 本地 file:// 默认 localhost:3000 > 同源 */
+const API_BASE=(()=>{
+ try{
+  const qp=new URLSearchParams(location.search).get("api");
+  if(qp)return qp.replace(/\/+$/,"");
+  if(window.RG_API_BASE)return String(window.RG_API_BASE).replace(/\/+$/,"");
+  if(location.protocol==="file:")return "http://localhost:3000";
+ }catch(e){}
+ return "";
+})();
+class ApiError extends Error{constructor(status,msg,data){super(msg);this.status=status;this.data=data}}
+/* 401 全局拦截：清会话回登录页；网络错误 / 502/503/504 自动重试（Render 免费层冷启动 30–60 秒）×10 */
+let WAKE_SHOWN=0;
+function wakeNote(){WAKE_SHOWN++;if(WAKE_SHOWN<=3)toast("服务唤醒中，正在重试…（免费层冷启动约 30–60 秒）",6000)}
+async function api(path,opts){
+ opts=opts||{};
+ const method=opts.method||"GET";
+ const headers={};
+ if(AUTH.token)headers.Authorization="Bearer "+AUTH.token;
+ let body;
+ if(opts.form)body=opts.form;
+ else if(opts.body!==undefined){headers["Content-Type"]="application/json";body=JSON.stringify(opts.body)}
+ const maxRetry=opts.retry===undefined?10:opts.retry;
+ let attempt=0;
+ for(;;){
+  let resp=null,netErr=false;
+  try{resp=await fetch(API_BASE+path,{method,headers,body})}
+  catch(e){netErr=true}
+  if(netErr||(resp&&(resp.status===502||resp.status===503||resp.status===504))){
+   if(attempt<maxRetry){attempt++;wakeNote();await sleep(3000);continue}
+   throw netErr?new ApiError(0,"无法连接服务器：请检查网络后重试（若是服务冷启动，请稍等 30–60 秒再试）")
+    :new ApiError(resp.status,"服务暂时不可用（HTTP "+resp.status+"），请稍后再试");
+  }
+  if(resp.status===401&&!opts.silent401){onUnauthorized();throw new ApiError(401,"登录已过期，请重新登录")}
+  let data=null;try{data=await resp.json()}catch(e){}
+  if(!resp.ok)throw new ApiError(resp.status,(data&&data.error)||("HTTP "+resp.status),data);
+  return data;
+ }
+}
+function onUnauthorized(){clearSession();stopRunLoop();closeModal();DEMO=false;$("demoBar").classList.add("hidden");showAuth();toast("登录已过期，请重新登录")}
+
+/* ================= 3. 认证 ================= */
+let authM="login";
+function showAuth(){$("appFrame").classList.add("hidden");$("authWrap").classList.remove("hidden")}
+function enterApp(){
+ $("authWrap").classList.add("hidden");$("appFrame").classList.remove("hidden");
+ $("avatarBtn").textContent=(AUTH.email||"?").charAt(0).toUpperCase();
+ $("crumb").innerHTML="<span>我的研究项目</span>";goProjects();renderNotif()}
+function authMode(m){authM=m;
+ $("authTabL").classList.toggle("on",m==="login");$("authTabR").classList.toggle("on",m==="reg");
+ $("authBtn").textContent=m==="login"?"登录":"注册并登录";
+ $("authHint").textContent=m==="reg"?"注册即登录：密码至少 8 位，注册后自动进入应用。":""}
+async function doAuth(){
+ const email=$("email").value.trim(),pwd=$("password").value;
+ if(!email){toast("请输入邮箱");return}
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){toast("请输入有效邮箱地址");return}
+ if(!pwd){toast("请输入密码");return}
+ if(authM==="reg"&&pwd.length<8){toast("注册密码至少 8 位");return}
+ const btn=$("authBtn");btn.disabled=true;const old=btn.textContent;btn.textContent=authM==="reg"?"注册中…":"登录中…";
+ try{
+  const r=await api("/api/auth/"+(authM==="reg"?"register":"login"),{method:"POST",body:{email,password:pwd}});
+  AUTH={token:r.token,email:r.user.email,expiresAt:r.expires_at};saveSession();
+  enterApp();toast(authM==="reg"?"注册成功，已登录":"登录成功");
+ }catch(e){toast(e.message||"登录失败，请稍后再试")}
+ btn.disabled=false;btn.textContent=old;
+}
+async function logout(){
+ try{await api("/api/auth/logout",{method:"POST",retry:0})}catch(e){/* 本地会话照常清除 */}
+ clearSession();stopRunLoop();DEMO=false;$("demoBar").classList.add("hidden");RES=null;CURRENT=null;TASK=null;
+ showAuth();closeModal();toast("已退出登录")}
+/* 顶栏用户菜单：邮箱 + 退出登录 */
+function toggleAvatarMenu(e){e.stopPropagation();document.querySelectorAll(".avatar-menu").forEach(m=>m.remove());
+ const m=document.createElement("div");m.className="avatar-menu";
+ m.innerHTML='<div class="info" style="pointer-events:none">'+esc(AUTH.email||"未登录")+'</div><div class="dz" onclick="logout()">退出登录</div>';
+ $("avatarBtn").parentElement.style.position="relative";$("avatarBtn").parentElement.appendChild(m);
+ setTimeout(()=>document.addEventListener("click",function h(ev){if(!m.contains(ev.target)){m.remove();document.removeEventListener("click",h)}}),0)}
+/* ================= 4. 通知 ================= */
+function pushNotify(text){NOTIF.unshift({text,time:nowTime(),read:false});NOTIF=NOTIF.slice(0,30);renderNotif()}
+function renderNotif(){const unread=NOTIF.filter(n=>!n.read).length;
+ $("bellDot").classList.toggle("hidden",!unread);$("bellDot").textContent=unread;
+ $("notifList").innerHTML=NOTIF.length?NOTIF.map(n=>`<div class="notif-item"><span>${n.read?"":"🔵 "}${esc(n.text)}</span><span class="t">${n.time}</span></div>`).join(""):'<p style="color:var(--txt3);font-size:13px">暂无通知</p>'}
+function openNotif(){NOTIF.forEach(n=>n.read=true);renderNotif();openModal("notifModal")}
+
+/* ================= 5. 项目 ================= */
+const ACTIVE_SET=new Set(["queued","parsing","clustering","gaps","topics","paused_ck","paused_breaker"]);
+function projState(p){const s=p.last_task_status;
+ if(s==="done")return"done";
+ if(s==="failed")return"failed";
+ if(ACTIVE_SET.has(s))return"running";
+ return"idle"}
+/* 任务状态 → 文案（与服务端状态机对应） */
+function statusText(st){
+ if(st==="paused_ck")return"已暂停（等待确认点）";
+ if(st==="paused_breaker")return"已暂停（token 熔断）";
+ if(st==="failed")return"分析失败";
+ if(st==="done")return"分析完成";
+ if(st==="queued")return"排队中";
+ if(st==="parsing")return"证据抽取中";
+ if(st==="clustering")return"主题聚类中";
+ if(st==="gaps")return"缺口推导中";
+ if(st==="topics")return"选题建议生成中";
+ return"进行中"}
+/* 任务进度 → 卡片百分比（按管线阶段折算，与原版一致） */
+function taskPct(s){
+ if(!s)return 5;
+ if(s.status==="done")return 100;
+ const pr=s.progress||{};
+ const stats=pr.stats||{done:0,degraded:0,waiting:0};
+ const n=Math.max(1,stats.done+stats.degraded+stats.waiting);
+ const ph=s.stage||"";
+ if(ph==="extract")return Math.round(55*(stats.done+stats.degraded)/n);
+ if(ph==="cluster")return 65;
+ if(ph==="gap")return(pr.gaps_summary&&pr.gaps_summary.length)?88:75;
+ if(ph==="topic")return 95;
+ return 5}
+async function loadProjects(){
+ if(!AUTH.token)return;
+ try{PROJECTS=await api("/api/projects")}catch(e){if(e.status!==401)toast(e.message);return}
+ renderProjects()}
+function goProjects(){DEMO=false;$("demoBar").classList.add("hidden");CURRENT=null;TASK=null;
+ document.body.classList.remove("panel-open");stopRunLoop();hidePages();
+ $("page-projects").classList.remove("hidden");$("sideCur").classList.add("hidden");
+ $("crumb").innerHTML="<span>我的研究项目</span>";loadProjects()}
+/* 项目卡片进度：进行中任务每 5 秒拉一次状态（进行中的任务数量少，限流余量充足） */
+setInterval(async()=>{
+ if(!AUTH.token||$("page-projects").classList.contains("hidden"))return;
+ const act=PROJECTS.filter(p=>ACTIVE_SET.has(p.last_task_status));
+ if(!act.length)return;
+ let finished=false;
+ for(const p of act){
+  try{const s=await api("/api/tasks/"+p.last_task_id+"/status",{retry:0});
+   STATUS_CACHE[p.last_task_id]=s;
+   if(s.status==="done"||s.status==="failed")finished=true;
+  }catch(e){/* 本拍跳过 */}
+ }
+ if(finished){await loadProjects()}else renderProjects();
+},5000);
+/* 已完成项目的结果懒加载（取缺口/选题数展示在卡片上；失败静默） */
+function resultMeta(taskId){
+ const c=RES_CACHE[taskId];
+ if(c!==undefined)return c;
+ RES_CACHE[taskId]="__pending";
+ api("/api/tasks/"+taskId+"/result",{retry:0}).then(r=>{RES_CACHE[taskId]=r;renderProjects()}).catch(()=>{RES_CACHE[taskId]=null});
+ return undefined}
+function renderProjects(){const grid=$("projGrid"),empty=$("projEmpty");
+ if(!PROJECTS.length){grid.innerHTML="";grid.classList.add("hidden");empty.classList.remove("hidden");return}
+ grid.classList.remove("hidden");empty.classList.add("hidden");
+ grid.innerHTML=PROJECTS.map(p=>{
+  const st=projState(p);let mid="",foot="",badge="";
+  const moreBtn=`<div class="more-wrap"><button class="icon-btn more" title="更多操作" onclick="toggleMenu(event,this,${p.id})"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></div>`;
+  if(st==="done"){
+   const rm=resultMeta(p.last_task_id);
+   const partialNote=(rm&&rm.partial)?'<div class="meta" style="color:var(--warn)">任务提前终止：仅保留部分产出</div>':"";
+   const stats=(rm&&rm.gaps)?`<div class="stat-row"><div class="stat"><b>${rm.gaps.length}</b><span>研究缺口</span></div><div class="stat-div"></div><div class="stat"><b>${(rm.topics||[]).length}</b><span>候选选题</span></div></div>`:"";
+   badge='<span class="badge bg-done"><i></i>已完成</span>';
+   mid=stats+partialNote+`<div class="meta">${p.paper_count} 篇文献<span class="sep">·</span>分析完成</div>`;
+   foot=`<button class="btn btn-pri" onclick="openResults(${p.id})">查看分析结果</button>`+moreBtn}
+  else if(st==="running"){
+   const s=STATUS_CACHE[p.last_task_id];
+   const pct=taskPct(s);
+   badge=`<span class="badge bg-run"><i></i>${pct}%</span>`;
+   mid=`<div class="progress"><i style="width:${pct}%"></i></div>
+    <div class="meta"><span class="phase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>${esc(s?statusText(s.status):statusText(p.last_task_status))}</span></div>`;
+   foot=`<button class="btn btn-sec" onclick="openRun(${p.id})">查看进度</button>`+moreBtn}
+  else if(st==="failed"){
+   badge='<span class="badge bg-fail"><i></i>失败</span>';
+   mid=`<div class="meta" style="color:var(--bad)">上次分析失败，可重新发起（服务端已保留可恢复的进度语义）</div>`;
+   foot=`<button class="btn btn-pri" onclick="retryProj(${p.id})">重新分析</button>`+moreBtn}
+  else{
+   const step=p.paper_count?1:0;
+   const sm=(n,label,cls)=>`<div class="sm ${cls}"><span class="sm-n">${n}</span>${label}</div>`;
+   const cls1=step===0?"on":"",cls2=p.paper_count?"on":"",cls3=(p.paper_count&&CFGKEY.has_key)?"ok":(p.paper_count?"on":"");
+   badge='<span class="badge bg-idle"><i></i>待配置</span>';
+   mid=`<div class="steps-mini">${sm(1,"导入文献",cls1)}<div class="sm-line"></div>${sm(2,"配置模型",cls2)}<div class="sm-line"></div>${sm(3,"启动分析",cls3)}</div>
+    <div class="meta">${p.paper_count} 篇文献<span class="sep">·</span>${p.paper_count?"下一步：模型配置":"从导入第一批文献开始"}</div>`;
+   foot=`<button class="btn btn-pri" onclick="openConfig(${p.id},1)">开始配置</button>`+moreBtn}
+  return `<div class="proj"><div class="proj-top"><h3 class="p-title" title="${esc(p.name)}">${esc(p.name)}</h3>${badge}</div>${mid}<div class="proj-foot">${foot}</div></div>`}).join("")}
+async function createProj(){const n=$("projName").value.trim();if(!n){toast("请输入项目名称");return}
+ try{await api("/api/projects",{method:"POST",body:{name:n}});closeModal();$("projName").value="";await loadProjects();toast("项目已创建")}
+ catch(e){toast(e.message)}}
+async function delProj(id){try{await api("/api/projects/"+id,{method:"DELETE"});
+ await loadProjects();toast("项目已删除（软删除：30 天内可联系管理员恢复）")}catch(e){toast(e.message)}}
+function toggleMenu(e,btn,pid){e.stopPropagation();document.querySelectorAll(".more-menu").forEach(m=>m.remove());
+ const menu=document.createElement("div");menu.className="more-menu";
+ menu.innerHTML=`<div onclick="toast('重命名：请在项目卡片内直接说明（示例功能）')">重命名项目</div><div onclick="toast('导出报告未在本期范围内')">导出报告（未开放）</div><div class="dz" onclick="delProj(${pid})">删除项目</div>`;
+ btn.parentElement.appendChild(menu);
+ menu.addEventListener("click",e2=>{if(e2.target.closest("div"))menu.remove()});
+ setTimeout(()=>document.addEventListener("click",function h(e2){if(!menu.contains(e2.target)&&e2.target!==btn){menu.remove();document.removeEventListener("click",h)}}),0)}
+
+/* ================= 6. 配置工作区 ================= */
+const DESC={1:"通过三种方式建立本项目的文献库。PDF 上传至服务端解析全文；题录与摘要由服务端入库。",2:"填入你自己的 API Key（BYOK）：Key 由服务端加密托管并直调你指定的 OpenAI 兼容接口，分析费用由你的 Key 承担。",3:"核对分析参数，选择确认点模式，启动分析。任务在服务端执行，关闭浏览器不影响进度。"};
+async function openConfig(id,stage){
+ let d;try{d=await api("/api/projects/"+id)}catch(e){toast(e.message);return}
+ CURRENT={id:d.id,name:d.name,papers:d.papers||[]};
+ hidePages();$("page-config").classList.remove("hidden");
+ $("crumb").innerHTML=`<span>我的研究项目</span><span class="sepc">/</span><b>${esc(CURRENT.name)}</b>`;
+ renderSideCur(id);cfgStage(stage||1)}
+function renderSideCur(id){const sec=$("sideCur");
+ sec.innerHTML=`<div class="side-sec">当前项目</div>
+  <div class="nav-item nav-sub" id="snav1" onclick="openConfig(${id},1)">文献库</div>
+  <div class="nav-item nav-sub" id="snav2" onclick="openConfig(${id},2)">模型配置</div>
+  <div class="nav-item nav-sub" id="snav3" onclick="openConfig(${id},3)">启动分析</div>`;
+ sec.classList.remove("hidden")}
+function cfgStage(n){[1,2,3].forEach(i=>{$("cfg"+i).classList.toggle("hidden",i!==n);
+ $("st"+i).classList.toggle("on",i===n);$("st"+i).classList.toggle("done",i<n)});
+ $("cfgTitle").textContent=["添加文献","模型配置","启动分析"][n-1];$("cfgDesc").textContent=DESC[n];
+ [1,2,3].forEach(i=>{const el=$("snav"+i);if(el)el.classList.toggle("on",i===n)});
+ if(n===1)renderLit();if(n===2)loadKeys();if(n===3)renderSummary()}
+function segTab(btn,pane){["pdf","bib","abs"].forEach(p=>$("pane-"+p).classList.toggle("hidden",p!==pane));
+ document.querySelectorAll("#litSeg button").forEach(b=>b.classList.remove("on"));btn.classList.add("on")}
+/* ---- 文献清单（数据在服务端） ---- */
+async function refreshPapers(){if(!CURRENT)return;
+ try{const d=await api("/api/projects/"+CURRENT.id);CURRENT.papers=d.papers||[];renderLit()}catch(e){toast(e.message)}}
+function renderLit(){if(!CURRENT)return;
+ $("cnt").textContent=CURRENT.papers.length+" / 50 篇";
+ $("tbody").innerHTML=CURRENT.papers.map((r,i)=>`<tr class="main-row">
+  <td style="color:var(--txt3)">${i+1}</td>
+  <td><div class="t-title" onclick="toggleDetail(${i})" title="点击查看完整信息">${esc(r.title)}</div></td>
+  <td><span class="src">${esc(r.source_type)}</span></td><td>${esc(r.lang)}</td><td>${esc(r.size)}</td>
+  <td><span class="badge ${r.status==="已降级"?"bg-fail":"bg-done"}"><i></i>${esc(r.status)}</span></td>
+  <td><button class="row-del" title="移除" onclick="delRow(${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></td></tr>
+  <tr class="detail-row hidden" id="dr${i}"><td colspan="7"><div class="detail-grid">
+   <span>完整标题：<b>${esc(r.title)}</b></span><span>来源类型：<b>${esc(r.source_type)}</b></span><span>语种：<b>${esc(r.lang)}</b></span><span>大小：<b>${esc(r.size)}</b></span>
+   <span style="max-width:420px">摘要：<b>${r.abstract?esc(r.abstract.slice(0,80))+(r.abstract.length>80?"…":""):"（无，分析时将降级为题录卡）"}</b></span>
+   <span>正文文本：<b>${r.has_text?"已由服务端解析暂存（任务终态后清除）":"无（降级为题录模式）"}</b></span></div></td></tr>`).join("")}
+function toggleDetail(i){$("dr"+i).classList.toggle("hidden")}
+async function delRow(i){const pp=CURRENT&&CURRENT.papers[i];if(!pp)return;
+ try{await api("/api/projects/"+CURRENT.id+"/papers/"+pp.id,{method:"DELETE"});
+  await refreshPapers();toast("已移除 1 篇文献")}catch(e){toast(e.message)}}
+function askClear(){if(!CURRENT||!CURRENT.papers.length){toast("清单已为空");return}
+ $("clearMsg").textContent="将从「"+CURRENT.name+"」删除全部 "+CURRENT.papers.length+" 篇文献（服务端即时删除），不可撤销。";
+ openModal("clearModal")}
+async function doClear(){if(!CURRENT)return;closeModal();
+ const ids=CURRENT.papers.map(p=>p.id);
+ for(const pid of ids){try{await api("/api/projects/"+CURRENT.id+"/papers/"+pid,{method:"DELETE",retry:3})}catch(e){}}
+ await refreshPapers();toast("清单已清空")}
+/* ---- PDF 上传：FormData → /api/projects/:id/papers/pdf（服务端解析，XHR 上传进度 + 解析等待） ---- */
+function uploadOne(file){return new Promise(resolve=>{
+ const fd=new FormData();fd.append("file",file,file.name);
+ const xhr=new XMLHttpRequest();
+ xhr.open("POST",API_BASE+"/api/projects/"+CURRENT.id+"/papers/pdf");
+ xhr.setRequestHeader("Authorization","Bearer "+AUTH.token);
+ const bar=$("uplBar");
+ xhr.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);
+  bar.style.width=Math.min(p,95)+"%";
+  if(p>=100){$("uplState").textContent="服务端解析中…（全文解析，最长约 45 秒）"}}};
+ xhr.upload.onload=()=>{bar.style.width="95%";$("uplState").textContent="服务端解析中…（全文解析，最长约 45 秒）"};
+ xhr.onload=()=>{bar.style.width="100%";
+  let d=null;try{d=JSON.parse(xhr.responseText)}catch(e){}
+  if(xhr.status>=200&&xhr.status<300)resolve({ok:true,paper:d});
+  else resolve({ok:false,status:xhr.status,msg:(d&&d.error)||("HTTP "+xhr.status)})};
+ xhr.onerror=()=>resolve({ok:false,net:true,msg:"网络错误（上传失败）"});
+ xhr.ontimeout=()=>resolve({ok:false,net:true,msg:"上传超时"});
+ xhr.send(fd)})}
+/* 上传入口：本地预校验（扩展名/大小/上限）→ 逐篇上传（网络错误自动重试 ×10，冷启动友好）→ 完成后刷新清单 */
+async function handleFiles(fs){if(!CURRENT)return;
+ const files=[...fs];
+ if(!files.length)return;
+ const box=$("uplBox");box.classList.remove("hidden");
+ let ok=0,rejPdf=0,rejSize=0,rejRoom=0,failed=0,degraded=0;
+ for(const f of files){
+  const name=(f&&typeof f.name==="string")?f.name:"（未命名文件）";
+  if(!/\.pdf$/i.test(name)){rejPdf++;toast("已拒收非 PDF 文件："+name+"（仅支持 .pdf 格式）");continue}
+  if(f.size>50*1048576){rejSize++;toast("已拒收超大文件："+name+"（单篇 ≤50MB）");continue}
+  if(CURRENT.papers.length+ok>=50){rejRoom++;continue}
+  $("uplName").textContent=name;$("uplBar").style.width="0%";$("uplState").textContent="上传中…";
+  let r=null;
+  for(let attempt=0;;attempt++){
+   r=await uploadOne(f);
+   if(r.ok||!r.net||attempt>=10)break;
+   wakeNote();await sleep(3000);
+  }
+  if(r.ok){ok++;if(r.paper&&r.paper.degraded){degraded++;toast(r.paper.note||"该篇解析失败，已降级为题录模式入库")}
+  }else{failed++;toast(r.msg)}
+ }
+ box.classList.add("hidden");
+ await refreshPapers();
+ const rej=rejPdf+rejSize+rejRoom;
+ let msg="上传完成：成功 "+ok+" 篇"+(degraded?("（其中 "+degraded+" 篇解析失败已降级）"):"");
+ if(failed)msg+="；失败 "+failed+" 篇";
+ if(rej)msg+="；未加入 "+rej+" 个（非 PDF "+rejPdf+" · 超 50MB "+rejSize+" · 超出 50 篇上限 "+rejRoom+"）";
+ toast(msg,4000)}
+/* ---- 题录 / 摘要批量导入（服务端解析） ---- */
+async function importBib(){if(!CURRENT)return;const raw=$("bibInput").value;
+ if(!raw.trim()){toast("请粘贴 DOI 或 BibTeX 内容");return}
+ const type=raw.includes("@")?"bibtex":"doi";
+ try{
+  const r=await api("/api/projects/"+CURRENT.id+"/papers/import",{method:"POST",body:{type,content:raw}});
+  $("bibInput").value="";await refreshPapers();
+  let msg="已加入 "+r.added_count+" 条题录";
+  if(r.invalid_count)msg+="；"+r.invalid_count+" 行无效已跳过";
+  if(r.dup_count)msg+="；"+r.dup_count+" 条重复已跳过";
+  if(r.skipped_count)msg+="；"+r.skipped_count+" 条超出上限未加入";
+  toast(msg+(r.note?("（"+r.note+"）"):""),4000);
+ }catch(e){toast(e.message)}}
+async function importAbs(){if(!CURRENT)return;const raw=$("absInput").value;
+ if(!raw.trim()){toast("请按格式粘贴标题与摘要");return}
+ try{
+  const r=await api("/api/projects/"+CURRENT.id+"/papers/import",{method:"POST",body:{type:"abstract",content:raw}});
+  $("absInput").value="";await refreshPapers();
+  let msg="已加入 "+r.added_count+" 条摘要文献";
+  if(r.dup_count)msg+="；"+r.dup_count+" 条重复已跳过";
+  if(r.skipped_count)msg+="；"+r.skipped_count+" 条未加入（单条摘要须 ≤5000 字符或超出上限）";
+  toast(msg,4000);
+ }catch(e){toast(e.message)}}
+/* ---- DOI 双源查询预览（GET /api/lookup?doi=）→ 确认后逐条 POST /papers 入库 ---- */
+async function lookupDois(){if(!CURRENT)return;
+ const lines=$("bibInput").value.split("\n").map(s=>s.trim()).filter(Boolean);
+ const dois=[];const seen=new Set();
+ lines.forEach(l=>{if(l.startsWith("@"))return;
+  const m=l.match(/10\.\d{4,9}\/\S+/);if(m){const d=m[0].replace(/[.,;)\]]+$/,"");if(!seen.has(d)){seen.add(d);dois.push(d)}}});
+ if(!dois.length){toast("未在输入中识别到 DOI（每行一条，形如 10.xxxx/xxxx）");return}
+ lookupPrev=[];clearLookup();$("lookupBox").classList.remove("hidden");
+ const list=$("lookupList");
+ list.innerHTML='<p style="color:var(--txt2);font-size:12.5px">查询中…共 '+dois.length+' 条（Semantic Scholar → OpenAlex 双源）</p>';
+ for(let i=0;i<dois.length;i++){
+  const doi=dois[i];
+  try{const r=await api("/api/lookup?doi="+encodeURIComponent(doi),{retry:3});
+   lookupPrev.push(Object.assign({doi,ok:true},r));
+  }catch(e){lookupPrev.push({doi,ok:false,error:e.message})}
+  renderLookup(i+1,dois.length);
+ }
+ const okN=lookupPrev.filter(x=>x.ok).length;
+ $("lookupAddBtn").disabled=!okN;
+ if(!okN)toast("全部 DOI 查询失败：可手动粘贴标题与摘要兜底",4000);
+}
+function renderLookup(done,total){
+ const list=$("lookupList");
+ list.innerHTML=`<p style="color:var(--txt2);font-size:12.5px">进度 ${done}/${total}</p>`+lookupPrev.map(x=>x.ok
+  ?`<div class="lookup-item"><b>${esc(x.title||"（无标题）")}<span class="src-tag">${x.source==="openalex"?"OpenAlex":"Semantic Scholar"}</span></b>${x.authors&&x.authors.length?esc(x.authors.slice(0,5).join("、")):"作者未知"}${x.year?" · "+esc(x.year):""}<span style="color:var(--txt3)"> · DOI ${esc(x.doi)}</span><div>${x.abstract?esc(x.abstract.slice(0,120))+(x.abstract.length>120?"…":""):"（无摘要，入库后分析时按题录卡参与）"}</div></div>`
+  :`<div class="lookup-item err"><b>查询失败 · DOI ${esc(x.doi)}</b>${esc(x.error||"")}</div>`).join("")}
+async function confirmLookupImport(){if(!CURRENT||!lookupPrev.length)return;
+ const btn=$("lookupAddBtn");btn.disabled=true;
+ let ok=0,fail=0;
+ for(const x of lookupPrev){
+  if(!x.ok)continue;
+  try{await api("/api/projects/"+CURRENT.id+"/papers",{method:"POST",body:{
+   title:x.title||("DOI 题录："+x.doi),
+   source_type:x.abstract?"题录导入（含摘要）":"题录导入",
+   abstract:x.abstract||"",size:x.year||"—"}});ok++;
+  }catch(e){if(e.status===409){/* 重复跳过 */}else fail++}
+ }
+ btn.disabled=false;
+ $("bibInput").value="";clearLookup();
+ await refreshPapers();
+ toast("元数据入库完成：成功 "+ok+" 条"+(fail?("；失败 "+fail+" 条"):""),4000)}
+function clearLookup(){lookupPrev=[];$("lookupList").innerHTML="";$("lookupBox").classList.add("hidden")}
+/* ---- Key 管理（/api/keys：PUT 保存 / GET 掩码 / DELETE / test；前端永不明文保存 Key） ---- */
+let keysAt=0;
+async function loadKeys(force){
+ if(!force&&Date.now()-keysAt<3000)return;
+ keysAt=Date.now();
+ try{CFGKEY=await api("/api/keys",{silent401:false})}catch(e){return}
+ renderCfgKeys()}
+function formCfg(){
+ const sel=$("apiBase").value;
+ const baseRaw=sel==="custom"?$("customBase").value.trim():sel;
+ return{base:normalizeBase(baseRaw),model:$("model").value.trim()||"deepseek-chat",
+  lang:(document.querySelector('input[name="lang"]:checked')||{}).value||"中文"}}
+function renderCfgKeys(){
+ const c=CFGKEY||{};
+ /* 回填非密钥配置（Key 不回显明文；输入框仅供输入新 Key） */
+ const base=(c.config&&c.config.base)||"https://api.deepseek.com/v1";
+ const known=["https://api.deepseek.com/v1","https://api.openai.com/v1","https://api.moonshot.cn/v1"];
+ if(known.includes(base)){$("apiBase").value=base;$("customBaseWrap").classList.add("hidden")}
+ else{$("apiBase").value="custom";$("customBaseWrap").classList.remove("hidden");$("customBase").value=base}
+ $("model").value=(c.config&&c.config.model)||"deepseek-chat";
+ document.querySelectorAll('input[name="lang"]').forEach(r=>r.checked=(r.value===((c.config&&c.config.lang)||"中文")));
+ $("delKeyBtn").disabled=!c.has_key;
+ if(c.has_key&&c.key_broken)$("keyInfo").innerHTML='<span style="color:var(--warn)">⚠ 已保存的 Key 无法解密（服务端主密钥可能已更换）：请重新填写并保存。</span>';
+ else if(c.has_key)$("keyInfo").innerHTML="已保存 Key：<b>"+esc(c.masked||"")+"</b>（服务端 AES-256-GCM 加密托管，页面不保存明文）";
+ else $("keyInfo").textContent="尚未保存 Key：填写后点击「保存 Key」，由服务端加密托管。"}
+function toggleKeyMask(){const k=$("apikey");const show=k.type==="password";
+ k.type=show?"text":"password";$("maskBtn").textContent=show?"隐藏":"显示"}
+async function saveKey(){const k=$("apikey").value.trim();
+ if(!k){toast("请输入 API Key");return}
+ const cfg=formCfg();
+ const btn=event&&event.target;const old=btn?btn.textContent:"";if(btn)btn.disabled=true;
+ try{
+  const r=await api("/api/keys",{method:"PUT",body:{key:k,base:cfg.base,model:cfg.model,lang:cfg.lang}});
+  $("apikey").value="";toast("Key 已保存（服务端加密托管）："+(r.masked||""));loadKeys(true);
+ }catch(e){toast(e.message)}
+ if(btn){btn.disabled=false;btn.textContent=old}}
+async function testConn(){
+ const cfg=formCfg();const r=$("connResult");
+ if(!CFGKEY.has_key){r.innerHTML='<div class="conn err">❌ 尚未保存 API Key：请先填写并点击「保存 Key」。</div>';return}
+ r.innerHTML='<div class="conn wait">连接测试中…（服务端发送 1 token 探测请求，10 秒内返回结果）</div>';
+ try{
+  const res=await api("/api/keys/test",{method:"POST",body:{base:cfg.base,model:cfg.model},retry:3});
+  if(res.ok){
+   const small=/mini|flash|lite|small|8k|16k|32k/i.test(res.model||"");
+   r.innerHTML=`<div class="conn ok">✅ 连接成功｜接口：${esc(res.base)}｜模型：${esc(res.model)}｜探测请求已正常返回。</div>
+    ${(res.models&&res.models.length)?`<div class="mlist">${res.models.map(m=>`<span>${esc(m)}</span>`).join("")}</div>`:'<div style="font-size:12px;color:var(--txt3);margin-top:6px">（模型列表拉取失败或该接口未提供 /models，不影响使用）</div>'}
+    ${small?'<div style="color:var(--warn);font-size:12px;margin-top:6px">⚠ 当前模型可能上下文较小，建议使用 ≥128K 上下文模型以获得完整分析能力。</div>':""}`;
+   toast("连接成功");
+  }else{
+   r.innerHTML='<div class="conn err">❌ '+esc(kindText(res.kind,res.error))+'</div>';
+  }
+ }catch(e){r.innerHTML='<div class="conn err">❌ '+esc(e.message)+'</div>'}
+}
+/* 测试连接错误分类文案（与服务端 kind 一致） */
+function kindText(kind,msg){
+ const map={auth:"鉴权失败：Key 无效、未激活或无权限，请检查 Key 是否复制完整。",
+  notfound:"地址错误：未找到 chat/completions 端点，请确认接口地址通常以 /v1 结尾。",
+  limit:"请求被限流（429）：请稍后重试。",
+  network:"网络错误：服务端无法访问该接口地址，请检查地址是否可达。",
+  timeout:"连接超时：10 秒内无响应，请检查地址或稍后重试。",
+  parse:"响应解析失败：接口返回内容不是合法 JSON。",
+  config:null};
+ const t=map[kind];
+ return t||(msg||"连接失败")}
+async function delKey(){
+ try{await api("/api/keys",{method:"DELETE"});$("connResult").innerHTML="";toast("已删除 Key（服务端密文同步删除）");loadKeys(true)}
+ catch(e){toast(e.message)}}
+/* ---- 启动分析 ---- */
+function pickCkpt(m){ckptMode=m;$("optAuto").classList.toggle("on",m==="auto");$("optStep").classList.toggle("on",m==="step")}
+function renderSummary(){if(!CURRENT)return;
+ const n=CURRENT.papers.length,est=n?estTokens(n):0;
+ $("sumPapers").textContent=n+" 篇";
+ $("sumToken").textContent=n?("约 "+Math.round(est/1000)+"K tokens（粗估，随摘要长度波动）"):"—";
+ $("sumBreaker").textContent=n?("达 "+Math.round(est*1.5/1000)+"K（预估 ×1.5）时自动暂停"):"—";
+ $("sumModel").textContent=(CFGKEY.config&&CFGKEY.config.model)||"deepseek-chat";
+ $("sumKey").innerHTML=CFGKEY.has_key?(CFGKEY.key_broken?'<span class="badge bg-fail"><i></i>需重新保存</span>':'<span class="badge bg-done"><i></i>已保存 '+esc(CFGKEY.masked||"")+'</span>'):'<span class="badge bg-idle"><i></i>未保存</span>';
+ $("sumLang").textContent=(CFGKEY.config&&CFGKEY.config.lang)||"中文";
+ $("sumQuota").textContent="计次功能即将上线"}
+/* 发起任务：POST /api/tasks/start（校验在服务端：归属/单活跃任务/文献/Key） */
+async function startTask(pid,opts){
+ const r=await api("/api/tasks/start",{method:"POST",body:Object.assign({project_id:pid},opts||{})});
+ TASK={id:r.task_id,pid:pid,doneFetched:false,failFetched:false,pauseShown:false,failN:0};
+ return r}
+async function startAnalysis(){if(!CURRENT)return;
+ if(!CURRENT.papers.length){toast("请先添加文献");cfgStage(1);return}
+ if(!CFGKEY.has_key){toast("请先在「模型配置」填写并保存 API Key");cfgStage(2);return}
+ if(CFGKEY.key_broken){toast("已保存的 Key 无法解密（服务端主密钥可能已更换），请重新填写并保存");cfgStage(2);return}
+ const cfg=formCfg();
+ const lang=(document.querySelector('input[name="lang"]:checked')||{}).value||"中文";
+ try{
+  const r=await startTask(CURRENT.id,{base:cfg.base,model:cfg.model,lang:lang,step_mode:ckptMode==="step"});
+  pushNotify("「"+CURRENT.name+"」分析已启动");
+  openRun(CURRENT.id);
+  toast("分析已启动：预估约 "+r.estimate+" tokens，熔断线 "+r.breaker_limit,4000);
+ }catch(e){
+  if(e.status===409){toast(e.message);openRun(CURRENT.id);return}
+  toast(e.message);
+  if(/Key|接口地址/.test(e.message||""))cfgStage(2);
+ }}
+/* 失败卡片上的「重新分析」：不依赖当前表单，走服务端已存配置 */
+async function retryProj(pid){
+ try{
+  await startTask(pid,{lang:(CFGKEY.config&&CFGKEY.config.lang)||"中文",step_mode:ckptMode==="step"});
+  pushNotify("分析已重新启动");
+  openRun(pid);toast("分析已重新启动");
+ }catch(e){
+  if(e.status===409){toast(e.message);openRun(pid);return}
+  toast(e.message+"（可进入项目的「启动分析」页重新发起）");
+ }}
+/* ================= 7. 分析工作台（轮询 GET /api/tasks/:id/status，600ms） ================= */
+let runTimerTick=null,lastStatus=null,prevStatus=null;
+function stopRunLoop(){if(runTimerTick){clearInterval(runTimerTick);runTimerTick=null}}
+async function openRun(pid){
+ let d;try{d=await api("/api/projects/"+pid)}catch(e){toast(e.message);return}
+ CURRENT={id:d.id,name:d.name,papers:d.papers||[]};
+ if(!d.task){toast("该项目暂无分析任务，请先在「启动分析」页发起");goProjects();return}
+ TASK={id:d.task.id,pid:d.id,doneFetched:false,failFetched:false,pauseShown:false,failN:0};
+ lastStatus=null;prevStatus=null;
+ hidePages();$("page-run").classList.remove("hidden");
+ $("crumb").innerHTML=`<span>我的研究项目</span><span class="sepc">/</span><b>${esc(CURRENT.name)}</b><span class="sepc">/</span><span>分析进度</span>`;
+ $("sideCur").innerHTML=`<div class="side-sec">当前项目</div>
+  <div class="nav-item nav-sub" onclick="openConfig(${CURRENT.id},1)">文献库</div>
+  <div class="nav-item nav-sub" onclick="openConfig(${CURRENT.id},2)">模型配置</div>
+  <div class="nav-item nav-sub" onclick="openConfig(${CURRENT.id},3)">启动分析</div>
+  <div class="nav-item on nav-sub">分析进度</div>`;
+ $("sideCur").classList.remove("hidden");
+ $("runTitle").textContent="分析进度："+CURRENT.name;
+ $("runSub").textContent="证据抽取 → 主题聚类 → 缺口推导 → 选题建议 · 服务端执行，关闭浏览器任务照跑 · 输出语言："+((CFGKEY.config&&CFGKEY.config.lang)||"中文");
+ $("runDoneWrap").classList.add("hidden");$("errBar").classList.add("hidden");$("guideCard").classList.add("hidden");$("ckptNote").classList.add("hidden");
+ renderRun(null);
+ stopRunLoop();
+ runTimerTick=setInterval(pollTick,600);
+}
+async function pollTick(){
+ if(!TASK||$("page-run").classList.contains("hidden")){stopRunLoop();return}
+ try{
+  const s=await api("/api/tasks/"+TASK.id+"/status",{retry:0});
+  lastStatus=s;TASK.failN=0;
+  handleStatus(s);
+ }catch(e){
+  TASK.failN=(TASK.failN||0)+1;
+  if(TASK.failN===15)toast("与服务器连接不稳定，正在持续重试…",4000);
+ }
+ renderRun(lastStatus);
+}
+function handleStatus(s){
+ const st=s.status;
+ if(prevStatus&&prevStatus!==st){
+  const nm=(CURRENT&&CURRENT.name)||"项目";
+  if(st==="done")pushNotify("「"+nm+"」分析完成，可查看结果");
+  if(st==="failed")pushNotify("「"+nm+"」分析已结束："+(s.error||"失败"));
+ }
+ prevStatus=st;
+ /* 确认点暂停（逐步确认模式）：弹出对应确认点弹窗（c1 未过 → 确认点①，否则确认点②） */
+ if(st==="paused_ck"&&!TASK.pauseShown){
+  TASK.pauseShown=true;
+  if(!s.progress.c1){fillCkpt1(s);openModal("ckpt1Modal")}
+  else{fillCkpt2(s);openModal("ckpt2Modal")}}
+ /* token 熔断暂停：弹出熔断弹窗（数据来自 breaker_info） */
+ if(st==="paused_breaker"&&!TASK.pauseShown){
+  TASK.pauseShown=true;fillBreaker(s);openModal("breakerModal")}
+ if(st!=="paused_ck"&&st!=="paused_breaker")TASK.pauseShown=false;
+ /* 终态：取一次结果（failed 且有部分产出时也可查看部分结果） */
+ if((st==="done"&&!TASK.doneFetched)||(st==="failed"&&!TASK.failFetched)){
+  if(st==="done")TASK.doneFetched=true;else TASK.failFetched=true;
+  fetchRunResult()}
+}
+async function fetchRunResult(){
+ if(!TASK)return;
+ try{
+  RES=await api("/api/tasks/"+TASK.id+"/result",{retry:0});
+  $("runDoneBtn").textContent=RES.partial?"查看部分结果":"查看分析结果";
+  $("runDoneWrap").classList.remove("hidden");
+ }catch(e){/* 409：尚未产出结果 */}
+}
+/* 阶段时间线：证据抽取 → 主题聚类 → 缺口推导 → 选题建议 */
+function runTimelineHTML(phase,done){
+ const stp=(label,state)=>`<div class="step ${state}"><div class="step-n">${state==="done"?"✓":label[0]}</div><div class="step-t">${label}</div></div>`;
+ const idx=["extract","cluster","gap","topic"].indexOf(phase);
+ return["证据抽取","主题聚类","缺口推导","选题建议"].map((lb,i)=>{
+  const st=done?"done":(i<idx?"done":i===idx?"on":"");
+  return stp(lb,st)+(i<3?'<div class="step-line"></div>':"");
+ }).join("")}
+function statusBadge(run){
+ if(!run)return["st-wait","排队中"];
+ if(run.status==="parse")return["st-run","解析就绪"];
+ if(run.status==="extract")return["st-run","抽取中"];
+ if(run.status==="done")return["st-done","已完成"];
+ if(run.status==="degraded")return["st-fail","已降级"];
+ return["st-wait","排队中"]}
+function renderRun(s){
+ if(!CURRENT)return;
+ const done=!!(s&&s.status==="done");
+ const phase=s?(s.stage||(s.progress&&s.progress.phase)||""):"";
+ $("runTimeline").innerHTML=runTimelineHTML(phase,done);
+ const pct=done?100:taskPct(s);
+ $("runBar").style.width=pct+"%";
+ $("runPhase").textContent=s?(phaseStatusText(s)):"准备中…（正在获取任务状态）";
+ if(s&&s.started_at){
+  const el=Math.max(0,Math.round((Date.now()-new Date(s.started_at).getTime())/1000));
+  $("runTimer").textContent="已进行 "+Math.floor(el/60)+" 分 "+el%60+" 秒";
+ }else $("runTimer").textContent="";
+ const pr=(s&&s.progress)||{};
+ const stats=pr.stats||{done:0,degraded:0,waiting:(CURRENT.papers||[]).length};
+ const usage=pr.usage||{calls:0,total:0};
+ $("runStats").innerHTML=`<span class="rstat">成功 <b>${stats.done}</b> 篇</span><span class="rstat" style="color:var(--warn)">降级 <b>${stats.degraded}</b> 篇</span><span class="rstat">等待 <b>${stats.waiting}</b> 篇</span><span class="rstat">LLM 调用 <b>${usage.calls}</b> 次</span><span class="rstat">token 用量 <b>${usage.total}</b> / 预估约 ${pr.estimate||"—"}（熔断 ${pr.breaker_limit||"—"}）</span>`;
+ const total=(CURRENT.papers||[]).length;
+ $("runCount").textContent=`${stats.done+stats.degraded} / ${total} 篇已处理`;
+ const papersMap=pr.papers||{};
+ const phTxt=phase==="extract"?"抽取":phase==="cluster"?"聚类":phase==="gap"?"推导":phase==="topic"?"选题":done?"完成":"—";
+ $("runBody").innerHTML=(CURRENT.papers||[]).map((pp,i)=>{
+  const run=papersMap[pp.id];
+  const[cls,txt]=statusBadge(run);
+  const clsRow=run&&run.status==="degraded"?"row-fail":"";
+  return `<tr class="${clsRow}"><td style="color:var(--txt3)">${i+1}</td><td>${esc(pp.title)}</td><td>${phTxt}</td><td><span class="status ${cls}">${txt}</span></td><td class="sub" style="font-size:12px">${esc((run&&run.note)||"—")}</td></tr>`}).join("");
+ /* 暂停 / 失败状态条 */
+ const paused=s&&(s.status==="paused_ck"||s.status==="paused_breaker");
+ $("pausedBar").classList.toggle("hidden",!paused);
+ if(paused)$("pausedMsg").textContent=s.status==="paused_breaker"
+  ?"token 用量熔断：请在弹窗中选择继续或终止。"
+  :"（逐步确认模式）：正在等待你完成确认点操作。";
+ const failed=s&&(s.status==="failed");
+ $("errBar").classList.toggle("hidden",!failed);
+ if(failed)$("errMsg").textContent=(s.error||"未知错误")+"（可重新分析；如已产出部分结果，可在下方查看）";
+ /* 引导卡：首次证据抽取完成时展示一次 */
+ if(pr.stage_done&&pr.stage_done.extract&&!localStorage.getItem(LS_GUIDE)){
+  localStorage.setItem(LS_GUIDE,"1");$("guideCard").classList.remove("hidden")}
+}
+function phaseStatusText(s){
+ const st=s.status;
+ if(st==="paused_ck")return"已暂停（等待确认点）";
+ if(st==="paused_breaker")return"已暂停（token 熔断）";
+ if(st==="failed")return(s.error&&s.error.indexOf("终止")>=0)?"已终止（保留部分结果）":"分析失败";
+ if(st==="done")return"分析完成";
+ const ph=s.stage||"";
+ if(ph==="extract")return"证据抽取中";
+ if(ph==="cluster")return"主题聚类中";
+ if(ph==="gap")return"缺口推导中";
+ if(ph==="topic")return"选题建议生成中";
+ return"排队中"}
+/* 确认点弹窗内容（数据来自 status 接口） */
+function fillCkpt1(s){const pr=s.progress||{},papersMap=pr.papers||{};
+ $("ckpt1Body").innerHTML=(CURRENT.papers||[]).map((pp,i)=>{
+  const run=papersMap[pp.id];
+  const f=run&&run.status==="degraded";
+  return `<tr><td>${i+1}</td><td>${esc(pp.title)}</td><td>${f?'<span class="badge bg-idle" style="color:var(--warn)">降级：仅题录+摘要参与分析</span>':"证据卡已生成"}</td></tr>`}).join("")}
+function fillCkpt2(s){const th=(s.progress&&s.progress.themes)||[];
+ $("ckpt2Body").innerHTML='<p style="color:var(--txt2);font-size:13px;margin-bottom:8px">你的文献被聚为 '+th.length+' 个主题：</p>'+
+  (th.map(t=>`<div class="ckpt-table" style="border:1px solid var(--bd);border-radius:var(--r-m);padding:8px 12px;margin-bottom:6px"><b>${esc(t.name)}</b><span style="color:var(--txt2);font-size:12px">（${t.papers.length} 篇）</span><div style="font-size:12px;color:var(--txt2)">${esc(t.summary||"")}</div></div>`).join("")||'<p style="color:var(--txt3);font-size:12.5px">（无主题）</p>')}
+function fillBreaker(s){const bi=(s.progress&&s.progress.breaker_info)||{used:0,limit:0,estimate:0};
+ $("brkUsed").textContent=bi.used+" tokens";
+ $("brkEst").textContent="约 "+bi.estimate+" tokens";
+ $("brkLine").textContent=bi.limit+" tokens";
+ const st=s.progress&&s.progress.stats||{done:0,degraded:0,waiting:0};
+ $("brkProg").textContent="抽取完成 "+(st.done+st.degraded)+"/"+(st.done+st.degraded+st.waiting)+" 篇"
+  +((s.progress&&s.progress.stage_done&&s.progress.stage_done.cluster)?"，聚类已完成":"")
+  +((s.progress&&s.progress.gaps_summary)?("，已推导 "+s.progress.gaps_summary.length+" 条缺口"):"")}
+function resumeCkpt(){
+ if(!lastStatus)return;
+ if(lastStatus.status==="paused_breaker"){fillBreaker(lastStatus);openModal("breakerModal");return}
+ if(!lastStatus.progress.c1){fillCkpt1(lastStatus);openModal("ckpt1Modal")}
+ else{fillCkpt2(lastStatus);openModal("ckpt2Modal")}}
+/* 确认点继续：POST /api/tasks/:id/confirm（服务端唤醒闸门或重启管线，自动跳过已完成阶段） */
+async function confirmCkpt(n){
+ if(!TASK)return;
+ try{await api("/api/tasks/"+TASK.id+"/confirm",{method:"POST",retry:0});
+  closeModal();toast(n===2?"已确认，开始缺口推导":"已确认，进入主题聚类")}
+ catch(e){toast(e.message);closeModal()}}
+function backFromCkpt(){closeModal()}
+/* 熔断处理：POST /api/tasks/:id/breaker {action: continue|abort} */
+async function breakerContinue(){
+ if(!TASK)return;
+ try{const r=await api("/api/tasks/"+TASK.id+"/breaker",{method:"POST",body:{action:"continue"},retry:0});
+  closeModal();toast("熔断线已放宽至 "+r.breaker_limit+" tokens，管线继续（已完成篇目不会重跑）")}
+ catch(e){toast(e.message);closeModal()}}
+async function breakerAbort(){
+ if(!TASK)return;
+ try{await api("/api/tasks/"+TASK.id+"/breaker",{method:"POST",body:{action:"abort"},retry:0});
+  closeModal();pushNotify("分析已终止，已保留部分结果（如已产出）");toast("任务已终止，已保留部分结果（如已产出）")}
+ catch(e){toast(e.message);closeModal()}}
+/* 重新分析（失败条按钮）：沿用当前项目，走服务端已存配置 */
+async function retryRun(){if(!CURRENT)return;
+ try{
+  await startTask(CURRENT.id,{lang:(CFGKEY.config&&CFGKEY.config.lang)||"中文",step_mode:ckptMode==="step"});
+  pushNotify("「"+CURRENT.name+"」分析已重新启动");
+  openRun(CURRENT.id);toast("分析已重新启动");
+ }catch(e){
+  if(e.status===409){toast(e.message);return}
+  toast(e.message);
+ }}
+/* ================= 8. 结果页（GET /api/tasks/:id/result） ================= */
+async function openResults(pid,taskId){
+ DEMO=false;$("demoBar").classList.add("hidden");
+ let tid=taskId,name="";
+ const pj=PROJECTS.find(x=>x.id===pid);
+ if(!tid&&pj)tid=pj.last_task_id;
+ if(!pj||!tid){
+  try{const d=await api("/api/projects/"+pid);tid=tid||(d.task&&d.task.id);name=d.name}
+  catch(e){toast(e.message);return}
+ }
+ if(!name)name=pj?pj.name:"项目";
+ if(!tid){toast("该项目暂无分析结果");return}
+ try{RES=await api("/api/tasks/"+tid+"/result")}
+ catch(e){
+  if(e.status===409){toast("任务尚未产出结果（当前状态："+((e.data&&e.data.status)||"?")+"）");
+   if(ACTIVE_SET.has((e.data&&e.data.status)||""))openRun(pid);
+   return}
+  toast(e.message);return}
+ CURRENT={id:pid,name:name,papers:CURRENT&&CURRENT.id===pid?CURRENT.papers:[]};
+ hidePages();$("page-results").classList.remove("hidden");
+ stopRunLoop();
+ $("crumb").innerHTML=`<span>我的研究项目</span><span class="sepc">/</span><b>${esc(name)}</b><span class="sepc">/</span><span>分析结果</span>`;
+ $("sideCur").innerHTML=`<div class="side-sec">当前项目</div>
+  <div class="nav-item nav-sub" onclick="openConfig(${pid},1)">文献库</div>
+  <div class="nav-item nav-sub" onclick="openConfig(${pid},2)">模型配置</div>
+  <div class="nav-item nav-sub" onclick="openConfig(${pid},3)">启动分析</div>
+  <div class="nav-item on nav-sub">分析结果</div>`;
+ $("sideCur").classList.remove("hidden");
+ if(window.innerWidth>=1440){$("resWork").classList.add("panel-open");$("resWork").classList.remove("panel-closed")}
+ else{$("resWork").classList.remove("panel-open")}
+ document.body.classList.toggle("panel-open",$("resWork").classList.contains("panel-open"));
+ resTab(1)}
+function resultsMeta(){const R=RES;
+ return `输出语言：${esc(R.lang||"中文")} · 完成于 ${esc(fmtTime(R.finished_at))} · 模型：${esc(R.model||"")}（服务端调用）${R.partial?' · <span style="color:var(--warn)">任务提前终止，仅部分产出</span>':""} · token 实耗 ${R.usage?R.usage.total:"—"}`}
+function resTab(n){[1,2,3].forEach(i=>$("rt"+i).classList.toggle("on",i===n));
+ if(n===1){renderGapReport();$("rnav").classList.remove("hidden")}
+ if(n===2){$("rnav").classList.add("hidden");renderTopics()}
+ if(n===3){$("rnav").classList.add("hidden");renderMap()}}
+function renderGapReport(){const R=RES,cards=R.cards||[],gaps=R.gaps||[];
+ resCurGap=0;
+ const strong=gaps.filter(g=>!g.weak).length,weak=gaps.length-strong;
+ $("rnav").innerHTML=`<div class="rnav-t">报告章节</div>
+  <div class="rnav-item on" id="nv0" onclick="resScroll('sec0')"><span class="gn">◈</span>分析概览</div>`+
+  gaps.map((g,i)=>`<div class="rnav-item" id="nv${i+1}" onclick="resScroll('sec${i+1}')"><span class="gn">G${i+1}</span>${esc(g.title.slice(0,12))}…${g.weak?'<span class="wtag">弱证据</span>':(g.bad?'<span class="wtag">矛盾 '+g.bad+"</span>":"")}</div>`).join("");
+ const n=cards.length,degraded=cards.filter(c=>c.degraded).length;
+ $("report").innerHTML=`
+  <div class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>以下结论由 AI 基于本项目 ${n} 篇文献的分析生成，仅供研究参考、需人工核实；每条结论的文献依据（证据卡）可在右侧面板查看。</div>
+  <div class="report-head" id="sec0"><div><h1>研究缺口报告</h1><div class="meta">${resultsMeta()}</div></div>
+  <button class="panel-toggle" onclick="toggleResPanel()">收起证据面板 →</button></div>
+  <div class="ovg"><div class="ov hl"><div class="n">${n}</div><div class="l">分析文献${degraded?`（${degraded} 篇降级）`:""}</div></div><div class="ov"><div class="n">${gaps.length}</div><div class="l">研究缺口</div></div><div class="ov"><div class="n" style="color:var(--ok)">${strong}</div><div class="l">强证据缺口</div></div><div class="ov"><div class="n" style="color:var(--warn)">${weak}</div><div class="l">弱证据缺口</div></div></div>
+  <div id="gapList">${R.filtered_gaps?`<div class="rep-note" style="margin-bottom:12px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>已过滤 ${R.filtered_gaps} 条无支撑缺口：其引用无法与文献证据卡匹配，不进入报告${R.filtered_gap_titles&&R.filtered_gap_titles.length?("，样本："+esc(R.filtered_gap_titles.slice(0,3).join("；"))):""}（保证每条结论都有文献依据）。</div>`:""}${gaps.length?gaps.map((g,i)=>gapCardHTML(g,i)).join(""):'<div class="empty"><b>未推导出研究缺口</b><p>本次分析未能从文献中推导出缺口，可尝试补充文献摘要后重新分析。</p></div>'}</div>`;
+ wireGapNav(gaps.length);
+ if(gaps.length)selectGap(0,document.getElementById("sec1"))}
+/* 缺口卡：证据构成格子图按真实推导的引用计数渲染 */
+function gapCardHTML(g,i){
+ const R=RES;
+ const evIdx=g.evidence_titles.map(t=>{const c=matchCard(R.cards,t);return c?R.cards.indexOf(c):-1}).filter(x=>x>=0);
+ const ctIdx=g.contradiction_titles.map(t=>{const c=matchCard(R.cards,t);return c?R.cards.indexOf(c):-1}).filter(x=>x>=0);
+ const cells='<span class="cells" title="证据构成（按真实引用计数）：支持 '+g.good+' · 矛盾 '+g.bad+'">'
+  +Array.from({length:g.good},()=>'<span class="cell s"></span>').join("")
+  +Array.from({length:g.bad},()=>'<span class="cell c"></span>').join("")+"</span>";
+ const jmap={矛盾:"矛盾信号",空白:"研究空白",薄弱:"证据薄弱"};
+ const anchorHTML=(ci,contra)=>{const c=R.cards[ci];
+  return `<div class="anchor" onclick="event.stopPropagation();selectAnchor(${i},${ci},this)">
+   <span class="dot ${contra?"c":"s"}" title="${contra?"矛盾证据":"支持证据"}"></span>
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+   <span class="t">${esc(c.title)}</span>${contra?`<span class="ctag">${g.weak?"削弱":"矛盾"}证据</span>`:""}<span class="y">${c.degraded?"题录卡":"证据卡"}</span></div>`};
+ return `<div class="gap ${g.weak?"weak":""}" id="sec${i+1}" onclick="selectGap(${i},this)">
+  <div class="gap-top"><span class="gnum">G${i+1}</span><h3>${esc(g.title)}</h3>${g.weak?'<span class="gweak">弱证据</span>':""}<span class="badge bg-idle" style="font-size:10px">${esc(jmap[g.judgment]||g.judgment||"")}</span></div>
+  <div class="concl">${esc(g.conclusion)}</div>
+  <div class="evline">${cells}<span class="lbl">证据构成：支持 <b style="color:var(--ok)">${g.good}</b> 篇 · 矛盾 <b style="color:#B45309">${g.bad}</b> 处${g.weak?' · <span class="gweak">弱证据，建议谨慎</span>':""}</span></div>
+  <div class="rep-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>判定说明：${esc(g.judgment_note||"（无）")}${g.theme?` ｜ 来源主题：${esc(g.theme)}`:""}</div>
+  ${evIdx.map(ci=>anchorHTML(ci,false)).join("")}
+  ${ctIdx.map(ci=>anchorHTML(ci,true)).join("")}
+ </div>`}
+function wireGapNav(gn){const secs=Array.from({length:gn+1},(_,i)=>document.getElementById("sec"+i));
+ const setNav=i=>document.querySelectorAll("#rnav .rnav-item").forEach((n,ni)=>n.classList.toggle("on",ni===i));
+ const rep=$("report");
+ const sync=()=>{const rr=rep.getBoundingClientRect();let cur=0;
+  secs.forEach((s,i)=>{if(!s)return;const r=s.getBoundingClientRect();if(r.top-rr.top<=rr.height*0.35)cur=i});setNav(cur)};
+ if(window._resIO)window._resIO.disconnect();
+ window._resIO=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting)setNav(secs.indexOf(e.target))})},{rootMargin:"-10% 0px -55% 0px"});
+ secs.forEach(s=>s&&window._resIO.observe(s));
+ rep.onscroll=()=>requestAnimationFrame(sync)}
+function resScroll(id){const el=document.getElementById(id);if(el)el.scrollIntoView({behavior:"smooth",block:"start"})}
+let resCurGap=0;
+function selectGap(i,card){resCurGap=i;
+ document.querySelectorAll(".gap").forEach(x=>x.classList.remove("sel"));card.classList.add("sel");
+ document.querySelectorAll(".anchor").forEach(a=>a.classList.remove("sel"));
+ document.querySelectorAll("#rnav .rnav-item").forEach((n,ni)=>n.classList.toggle("on",ni===i+1));
+ renderGapPanel(i,null)}
+function selectAnchor(gi,ci,el){event.stopPropagation();resCurGap=gi;
+ document.querySelectorAll(".anchor").forEach(a=>a.classList.remove("sel"));el.classList.add("sel");
+ document.querySelectorAll(".gap").forEach(x=>x.classList.remove("sel"));
+ const sec=document.getElementById("sec"+(gi+1));if(sec)sec.classList.add("sel");
+ document.querySelectorAll("#rnav .rnav-item").forEach((n,ni)=>n.classList.toggle("on",ni===gi+1));
+ renderGapPanel(gi,ci)}
+/* 证据面板：展示证据卡内容 */
+function renderGapPanel(gi,focusCi){const R=RES,g=R.gaps[gi],p=$("epBody");
+ const cardBlock=(c,contra)=>{
+  if(c.degraded){
+   return `<div class="cite ${contra?"contra":""}"><div class="q">${c.abstract?esc(c.abstract.slice(0,220))+(c.abstract.length>220?"…":""):"（该篇为题录卡：仅标题+摘要参与分析，无更细证据）"}</div>
+    <div class="src"><b>${esc(c.title)}</b> · 题录卡（抽取降级） · <b style="color:${contra?"#B45309":"var(--ok)"}">${contra?(g.weak?"削弱证据":"矛盾证据"):"支持证据"}</b></div></div>`;
+  }
+  return `<div class="cite ${contra?"contra":""}">
+   <div class="q">「${esc(c.evidence_sentence||"(无依据句)")}」</div>
+   <div class="src"><b>${esc(c.title)}</b>（${esc(c.lang||"")} · ${esc(c.type||"")}） · 真实证据卡 · <b style="color:${contra?"#B45309":"var(--ok)"}">${contra?(g.weak?"削弱证据":"矛盾证据"):"支持证据"}</b></div></div>`};
+ let html="";
+ if(focusCi!=null){
+  const c=R.cards[focusCi];
+  html+=`<div class="e-title">${esc(c.title)}</div><div class="e-sub">${c.degraded?"题录卡（抽取降级）":"真实证据卡"} · ${esc(c.type||"")} · ${esc(c.lang||"")}</div>`;
+  if(!c.degraded){
+   html+=`<div class="e-sec">该文献的证据卡</div>
+    <p style="font-size:12.5px;color:var(--txt2);line-height:1.75"><b style="color:var(--txt)">研究问题：</b>${esc(c.research_question||"—")}</p>
+    <p style="font-size:12.5px;color:var(--txt2);line-height:1.75"><b style="color:var(--txt)">方法：</b>${esc(c.method||"—")}</p>
+    ${c.key_findings&&c.key_findings.length?`<p style="font-size:12.5px;color:var(--txt2);line-height:1.75"><b style="color:var(--txt)">关键发现：</b>${c.key_findings.map(f=>"· "+esc(f)).join("<br>")}</p>`:""}
+    ${c.limitations&&c.limitations.length?`<p style="font-size:12.5px;color:var(--txt2);line-height:1.75"><b style="color:var(--txt)">局限：</b>${c.limitations.map(f=>"· "+esc(f)).join("<br>")}</p>`:""}`;
+  }
+  if(c.abstract)html+=`<div class="e-sec">摘要（题录信息）</div><p style="font-size:12px;color:var(--txt2);line-height:1.7">${esc(c.abstract.slice(0,300))}${c.abstract.length>300?"…":""}</p>`;
+ }
+ const gCards=g.evidence_titles.map(t=>matchCard(R.cards,t)).filter(Boolean);
+ const gContra=g.contradiction_titles.map(t=>matchCard(R.cards,t)).filter(Boolean);
+ html+=`
+  <div class="e-title" style="font-size:13.5px">G${gi+1} · ${esc(g.title)}</div>
+  <div class="e-sub">证据构成：支持 ${g.good} 篇 · 矛盾 ${g.bad} 处${g.weak?" · 判定为弱证据":""} · 判定：${esc(g.judgment||"")}</div>
+  <div class="e-sec">判定说明（AI 分析）</div>
+  <p style="font-size:12.5px;color:var(--txt2);line-height:1.75">${esc(g.judgment_note||g.conclusion)}</p>
+  <div class="e-sec">文献引用（支持 + 矛盾来源）</div>
+  ${gCards.map(c=>cardBlock(c,false)).join("")}${gContra.map(c=>cardBlock(c,true)).join("")}
+  <div class="e-tagline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>以上引用内容均来自本条缺口推导所引用的证据卡；证据句为模型从文献信息中提炼的原文依据。全部支持证据共 ${g.good} 篇，此处展示可匹配的 ${gCards.length} 篇。</div>
+  ${DEMO?'<div class="ask"><div class="ask-t">对这条结论追问</div><p style="color:var(--txt3);font-size:12.5px">演示数据为内置示例，不支持在线追问。</p></div>':`
+  <div class="ask"><div class="ask-t">对这条结论追问（回答限定于其支撑文献范围）</div>
+   <textarea id="askInput" placeholder="例如：为什么判定这里是研究缺口？">${focusCi!=null?"为什么引用这篇文献？":""}</textarea>
+   <button class="btn btn-sec" id="askBtn" onclick="askGap()">提问</button>
+   <div id="askAns"></div></div>`}`;
+ p.innerHTML=html}
+/* 追问：POST /api/llm（服务端解密注入 Key，限定该条缺口的支撑文献上下文） */
+function askMessages(gap,question,lang){
+ const sys=`你只能依据给定的支撑文献证据回答用户问题；如问题超出证据范围，明确说明无法回答。输出纯文本（不超过 300 字），结尾加一句「以上内容仅供研究参考，需人工核实」。${lang==="英文"?"Respond entirely in English.":"请全部使用中文输出。"}`;
+ const user=`缺口：${gap.title}\n结论：${gap.conclusion}\n支撑证据：\n${(gap.evidence_titles||[]).map(t=>{const c=RES?matchCard(RES.cards,t):null;return "- 《"+t+"》依据句："+(c&&c.evidence_sentence||(c&&c.abstract)||"(无)")}).join("\n")}\n用户问题：${question}`;
+ return[{role:"system",content:sys},{role:"user",content:user}]}
+async function askGap(){
+ if(DEMO){toast("演示数据为内置示例，不支持在线追问");return}
+ const R=RES,g=R.gaps[resCurGap];
+ const btn=$("askBtn"),q=$("askInput").value.trim();
+ if(!q){toast("请输入问题");return}
+ btn.disabled=true;
+ $("askAns").innerHTML='<div class="ask-ans"><b>AI 回答 · 限定范围</b>思考中…</div>';
+ try{
+  const r=await api("/api/llm",{method:"POST",retry:3,body:{
+   messages:askMessages(g,q,R.lang),base:R.base,model:R.model,temperature:0.3,
+   label:"ask",meta:{gapTitle:g.title}}});
+  $("askAns").innerHTML=`<div class="ask-ans"><b>AI 回答 · 限定范围</b>${esc((r.content||"").trim())}</div>`;
+ }catch(e){
+  $("askAns").innerHTML=`<div class="ask-ans"><b>AI 回答失败</b>${esc(e.message||"调用失败")}<br><br>提示：追问会实时调用你配置的模型接口（Key 由服务端注入），请确认网络与 Key 可用。</div>`;
+ }
+ btn.disabled=false}
+/* 候选选题 */
+function renderTopics(){const R=RES,tps=R.topics||[];
+ $("report").innerHTML=`
+  <div class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/></svg>候选选题按证据充分度由上述研究缺口推导；研究问题（RQ）为核心内容，可行性简评供参考。以下内容仅供研究参考，需人工核实。</div>
+  <div class="report-head" id="sec0"><div><h1>候选选题</h1><div class="meta">共 ${tps.length} 个候选 · ${resultsMeta()}</div></div>
+  <button class="panel-toggle" onclick="toggleResPanel()">收起证据面板 →</button></div>
+  ${tps.length?tps.filter(t=>t&&(t.name||t.rq)).map((t,i)=>{
+   const fld=v=>{const s=(v==null?"":String(v)).trim();return esc(s||"—")};
+   const gapObj=(R.gaps||[]).find(g=>g.title===t.based_gap)||null;
+   const gapTag=t.based_gap?(gapObj?("基于缺口 "+(R.gaps.indexOf(gapObj)+1)+"："+esc(gapObj.title)):("基于缺口："+esc(t.based_gap))):"基于缺口：—";
+   return `<div class="topic"><h3>选题 ${i+1}｜${fld(t.name)}</h3>
+   <div style="margin:6px 0"><span class="badge bg-run" style="background:var(--pri-soft);color:var(--pri)">${gapTag}</span></div>
+   <div class="rq">RQ：${fld(t.rq)}</div>
+   <div style="font-size:13px;color:var(--txt2);margin:8px 0"><b style="color:var(--txt)">可行性简评：</b>${fld(t.feasibility)}</div>
+   <div>${t.support&&t.support.length?t.support.map(s=>{const c=matchCard(R.cards,s.title);
+     return `<span class="anchor" style="display:inline-flex;max-width:100%;margin:0 6px 6px 0" onclick="selectTopicPaper(${i},${t.support.indexOf(s)},this)"><span class="dot s"></span><span class="t">${fld(s.title)}</span></span>`}).join(""):'<span style="color:var(--txt3);font-size:12px">支撑文献：—（未提供匹配的支撑文献）</span>'}</div>
+  </div>`}).join(""):'<div class="empty"><b>未生成候选选题</b><p>选题阶段调用失败或被终止，可重新分析获得完整产出。</p></div>'}
+  <p style="color:var(--txt3);font-size:11.5px">点击文献可在右侧查看其证据卡中的依据句。选题仅供参考，需人工核实。</p>`}
+function selectTopicPaper(ti,si,el){event.stopPropagation();const R=RES,s=R.topics[ti].support[si];
+ document.querySelectorAll(".topic .anchor").forEach(a=>a.classList.remove("sel"));
+ el.classList.add("sel");
+ const c=matchCard(R.cards,s.title);
+ $("epBody").innerHTML=`<div class="e-title">${esc(s.title)}</div><div class="e-sub">支撑文献${c&&c.degraded?" · 题录卡":" · 真实证据卡"}</div>
+  <div class="e-sec">选题支撑依据</div><div class="cite"><div class="q">「${esc(s.evidence_sentence||"(无依据句)")}」</div><div class="src"><b>${esc(s.title)}</b> · 证据卡 · <b style="color:var(--ok)">支持证据</b></div></div>
+  ${c&&!c.degraded?`<div class="e-sec">该文献的研究问题</div><p style="font-size:12.5px;color:var(--txt2);line-height:1.7">${esc(c.research_question||"—")}</p>`:""}
+  <div class="e-tagline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>该文献支撑上方选题所基于的缺口推导。</div>`}
+/* ---- 主题图谱 ---- */
+let vb={x:0,y:0,w:860,h:420};
+const THEME_COLORS=["#2563EB","#0D9488","#7C3AED","#EA9A3D","#DB2777","#0891B2"];
+function renderMap(){const R=RES,th=R.themes||[];
+ hideMapTip();
+ const hasGap=t=>(R.gaps||[]).some(g=>g.evidence_titles.some(x=>{const c=matchCard(R.cards,x);return c&&t.papers.includes(c.title)}));
+ $("report").innerHTML=`
+  <div class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>以下主题聚类与缺口区域由 AI 基于本项目 ${R.cards.length} 篇文献的分析生成，仅供研究参考、需人工核实；红色圆圈标记存在研究缺口的主题，点击节点可查看主题详情与聚类内文献。</div>
+  <div class="report-head"><div><h1>主题图谱</h1><div class="meta">${R.cards.length} 篇文献 · ${th.length} 个主题聚类 · 节点大小=文献数，红圈=该主题内存在研究缺口</div></div>
+  <button class="panel-toggle" onclick="toggleResPanel()">收起证据面板 →</button></div>
+  <div class="map-tools"><span class="legend">节点大小 = 文献数</span><span class="legend" style="border:1.5px dashed #DC2626;color:#DC2626">红圈 = 缺口区域</span>
+  <span style="flex:1"></span>
+  <button class="btn btn-sec small" onclick="mapZoom(1.25)">＋</button><button class="btn btn-sec small" onclick="mapZoom(0.8)">－</button><button class="btn btn-sec small" onclick="mapReset()">重置视图</button></div>
+  <svg id="mapSvg" viewBox="0 0 860 420" style="width:100%;max-height:460px"></svg>
+  <p style="color:var(--txt3);font-size:11.5px;margin-top:8px">滚轮缩放 · 拖拽平移 · 点击主题查看详情与聚类内文献</p>`;
+ const svg=$("mapSvg");applyVB();
+ const pos=[[210,150],[600,120],[300,300],[690,300],[450,210],[120,320],[760,210]];
+ svg.innerHTML=th.map((c,i)=>{
+  const[x,y]=pos[i%pos.length];const r=30+Math.min(8,c.papers.length)*9;
+  const col=THEME_COLORS[i%THEME_COLORS.length];
+  const gap=hasGap(c);
+  return `${gap?`<circle cx="${x}" cy="${y}" r="${r+14}" fill="none" stroke="#DC2626" stroke-dasharray="6 5" stroke-width="2"/>`:""}
+   <g class="pnode" data-i="${i}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${r}" fill="${col}" opacity="0.88"/>
+   <text x="${x}" y="${y}" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">${c.papers.length} 篇</text>
+   <text x="${x}" y="${y+r+16}" text-anchor="middle" fill="#172033" font-size="11.5" font-weight="600" stroke="#F7F8FA" stroke-width="3" paint-order="stroke">${esc(c.name)}</text>
+   ${gap?`<text x="${x}" y="${y-r-22}" text-anchor="middle" fill="#DC2626" font-size="12" font-weight="600" stroke="#F7F8FA" stroke-width="3" paint-order="stroke">⚠ 研究缺口区域</text>`:""}</g>`}).join("")||'<text x="430" y="210" text-anchor="middle" fill="#94A3B8" font-size="13">无聚类数据</text>';
+ svg.querySelectorAll(".pnode").forEach(node=>{
+  const ci=+node.dataset.i;
+  node.addEventListener("click",()=>{hideMapTip();renderThemePanel(ci)});
+  node.addEventListener("mouseenter",ev=>showMapTip(ev,th[ci]));
+  node.addEventListener("mousemove",ev=>moveMapTip(ev));
+  node.addEventListener("mouseleave",hideMapTip)});
+ bindMapPan(svg)}
+let mapTip=null;
+function showMapTip(ev,c){hideMapTip();if(!c)return;
+ mapTip=document.createElement("div");mapTip.className="map-tip";
+ mapTip.innerHTML=`<b>${esc(c.name)}</b> · ${c.papers.length} 篇${c.summary?`<div style="margin-top:4px">${esc(c.summary)}</div>`:""}`;
+ document.body.appendChild(mapTip);moveMapTip(ev)}
+function moveMapTip(ev){if(!mapTip)return;
+ const x=Math.min(ev.clientX+14,window.innerWidth-300),y=Math.min(ev.clientY+14,window.innerHeight-130);
+ mapTip.style.left=x+"px";mapTip.style.top=y+"px"}
+function hideMapTip(){if(mapTip){mapTip.remove();mapTip=null}}
+function applyVB(){$("mapSvg").setAttribute("viewBox",`${vb.x} ${vb.y} ${vb.w} ${vb.h}`)}
+function mapZoom(f){vb.w*=f;vb.h*=f;applyVB()}
+function mapReset(){vb={x:0,y:0,w:860,h:420};applyVB()}
+function bindMapPan(svg){let drag=null;
+ svg.addEventListener("wheel",e=>{e.preventDefault();
+  const rect=svg.getBoundingClientRect();
+  const mx=vb.x+(e.clientX-rect.left)/rect.width*vb.w;
+  const my=vb.y+(e.clientY-rect.top)/rect.height*vb.h;
+  const f=e.deltaY>0?1.1:0.9;
+  vb.x=mx-(mx-vb.x)*f;vb.y=my-(my-vb.y)*f;vb.w*=f;vb.h*=f;applyVB()},{passive:false});
+ svg.addEventListener("mousedown",e=>{drag={x:e.clientX,y:e.clientY};svg.classList.add("grabbing")});
+ window.addEventListener("mousemove",e=>{if(!drag)return;
+  const rect=svg.getBoundingClientRect();const k=vb.w/rect.width;
+  vb.x-=(e.clientX-drag.x)*k;vb.y-=(e.clientY-drag.y)*(vb.h/rect.height);
+  drag={x:e.clientX,y:e.clientY};applyVB()});
+ window.addEventListener("mouseup",()=>{drag=null;svg.classList.remove("grabbing")})}
+function renderThemePanel(i){const R=RES,c=R.themes[i];if(!c)return;
+ const gInTheme=(R.gaps||[]).filter(g=>g.evidence_titles.some(x=>{const cc=matchCard(R.cards,x);return cc&&c.papers.includes(cc.title)}));
+ $("epBody").innerHTML=`<div class="e-title">主题：「${esc(c.name)}」${gInTheme.length?"（缺口区域）":""}</div>
+  <div class="e-sub">${c.papers.length} 篇 · 基于真实内容聚类</div>
+  ${c.summary?`<div class="e-sec">主题小结</div><p style="font-size:12.5px;color:var(--txt2);line-height:1.7">${esc(c.summary)}</p>`:""}
+  ${gInTheme.length?`<div class="e-sec">缺口关联</div>${gInTheme.map(g=>`<p style="font-size:12.5px;color:var(--txt2);line-height:1.7">· <b style="color:var(--pri)">G${(R.gaps||[]).indexOf(g)+1}</b> ${esc(g.title)}</p>`).join("")}`:""}
+  <div class="e-sec">聚类内文献</div>
+  ${c.papers.map(t=>{const cc=matchCard(R.cards,t);
+   return `<div class="cite"><div class="q"><b>${esc(t)}</b></div><div class="src">${cc?(cc.degraded?"题录卡（降级）":"证据卡："+esc(cc.evidence_sentence||"").slice(0,80)):""}</div></div>`}).join("")}`}
+function toggleResPanel(){const w=$("resWork");
+ w.classList.toggle("panel-open");w.classList.toggle("panel-closed");
+ document.body.classList.toggle("panel-open",w.classList.contains("panel-open"))}
+/* ================= 9. 演示数据（独立只读入口：内置示例数据集，不调用分析接口、不写用户项目） ================= */
+const DEMO_RESULT={
+ task_id:0,status:"done",partial:false,
+ cards:[
+  {title:"The Role of Knowledge Graphs in Vocational Education Curricula",degraded:false,
+   research_question:"知识图谱如何支持职业教育课程的组织与对齐？",
+   method:"案例研究：在两所职业院校构建课程知识图谱并访谈 12 名教师",
+   key_findings:["课程知识点关联图谱可自动生成课程地图","教师认为图谱有助于课程衔接","研究未评估对学生学习效果的影响"],
+   limitations:["未测量学习成效","样本仅两所院校"],
+   evidence_sentence:"few studies evaluate learner outcomes in vocational settings.（第 4 节）",abstract:"",type:"PDF 全文",lang:"英文"},
+  {title:"基于知识图谱的课程知识点关联研究",degraded:false,
+   research_question:"如何用知识图谱刻画课程知识点的前置后继关系？",
+   method:"算法研究：基于共现统计与规则抽取构建知识点关联网络",
+   key_findings:["知识点关联抽取 F1 达 0.82","生成的关系网络可支撑课程资源推荐","缺少教学场景中的效果验证"],
+   limitations:["缺乏对教学效果的实证检验","构建语料规模有限"],
+   evidence_sentence:"「…缺乏对教学效果的实证检验。」（结论段）",abstract:"",type:"PDF 全文",lang:"中文"},
+  {title:"LLM-assisted Curriculum Design: A Systematic Review",degraded:true,
+   abstract:"本综述系统梳理了 2020–2024 年间 63 篇 LLM 辅助课程设计研究，报告收益显著，但自述未见受控实验支撑。",
+   note:"抽取失败（示例剧本），降级为题录卡",type:"PDF 全文",lang:"英文"},
+  {title:"Large Language Models for Personalized Learning Paths",degraded:false,
+   research_question:"LLM 生成的个性化学习路径效果如何？",
+   method:"系统综述 + 原型系统描述",
+   key_findings:["多数现有研究缺乏受控实验","路径生成在技术上可行","报告的收益多为自评数据"],
+   limitations:["Most studies lack controlled experiments.（讨论节）","各研究异质性高难以汇总"],
+   evidence_sentence:"Most studies lack controlled experiments.（讨论节）",abstract:"",type:"PDF 全文",lang:"英文"},
+  {title:"Prompt Strategies for Educational Chatbots",degraded:false,
+   research_question:"提示词策略对教育问答机器人回答质量的影响？",
+   method:"对照实验：4 种提示策略 × 2 学科，共 480 次问答",
+   key_findings:["结构化提示使答案正确率提升 18%","职业教育场景几乎未被研究","策略效果随学科波动"],
+   limitations:["Few works examine vocational contexts.（相关工作节）","仅覆盖两个学科"],
+   evidence_sentence:"Few works examine vocational contexts.（相关工作节）",abstract:"",type:"PDF 全文",lang:"英文"},
+  {title:"职业教育数字化转型中的学习者画像研究",degraded:false,
+   research_question:"数字化转型背景下如何构建职校学习者画像？",
+   method:"问卷调查 + 平台日志分析（N=1,203）",
+   key_findings:["画像维度：基础/动机/行为三层","画像尚未与教学干预联动","数据孤岛问题突出"],
+   limitations:["缺少画像与教学干预联动的实证","样本集中于单一区域"],
+   evidence_sentence:"「…缺少画像与教学干预联动的实证。」（引言）",abstract:"",type:"粘贴摘要",lang:"中文"}
+ ],
+ themes:[
+  {name:"知识图谱与课程设计",papers:["The Role of Knowledge Graphs in Vocational Education Curricula","基于知识图谱的课程知识点关联研究"],summary:"围绕知识图谱的课程组织与知识点关联构建，普遍止步于构建层面。"},
+  {name:"LLM 与个性化学习",papers:["LLM-assisted Curriculum Design: A Systematic Review","Large Language Models for Personalized Learning Paths","Prompt Strategies for Educational Chatbots"],summary:"LLM 驱动的路径生成与提示词策略，效果验证以自评与综述为主。"},
+  {name:"职业教育数字化评价",papers:["职业教育数字化转型中的学习者画像研究"],summary:"职教画像与质量评价，方法应用与部署实证不足。"}],
+ gaps:[
+  {title:"知识图谱用于职业教育缺少学习效果实证",
+   conclusion:"两篇文献均止步于图谱构建与关系抽取，未报告任何学习效果检验，构成效果验证空白。",
+   evidence_titles:["The Role of Knowledge Graphs in Vocational Education Curricula","基于知识图谱的课程知识点关联研究"],
+   contradiction_titles:[],judgment:"空白",
+   judgment_note:"两篇文献各自独立承认缺少效果实证，交叉印证空白成立。",theme:"综合",good:2,bad:0,weak:false},
+  {title:"LLM 个性化学习路径缺乏受控实验验证",
+   conclusion:"综述与实证类文献一致指出 controlled experiments 缺失，报告的收益多为自评数据。",
+   evidence_titles:["LLM-assisted Curriculum Design: A Systematic Review","Large Language Models for Personalized Learning Paths","Prompt Strategies for Educational Chatbots"],
+   contradiction_titles:[],judgment:"空白",
+   judgment_note:"三篇文献自述证据单薄，无受控实验记录。",theme:"综合",good:3,bad:0,weak:false},
+  {title:"提示词策略在职业教育场景覆盖薄弱",
+   conclusion:"仅 1 篇文献直接研究提示词策略，职业教育语境覆盖薄弱。",
+   evidence_titles:["Prompt Strategies for Educational Chatbots"],
+   contradiction_titles:["Large Language Models for Personalized Learning Paths"],judgment:"薄弱",
+   judgment_note:"支持文献仅 1 篇且存在间接覆盖，证据薄弱，建议谨慎采用。",theme:"综合",good:1,bad:1,weak:true}],
+ topics:[
+  {name:"知识图谱驱动的职教课程组织对学习效果的影响研究",based_gap:"知识图谱用于职业教育缺少学习效果实证",
+   rq:"知识图谱驱动的课程组织能否显著提升职业院校学习者的目标达成度？",
+   feasibility:"校本课程与成绩数据可得；需对照实验设计；周期约一学期。",
+   support:[{title:"The Role of Knowledge Graphs in Vocational Education Curricula",evidence_sentence:"few studies evaluate learner outcomes in vocational settings.（第 4 节）"},
+    {title:"基于知识图谱的课程知识点关联研究",evidence_sentence:"「…缺乏对教学效果的实证检验。」（结论段）"}]},
+  {name:"LLM 个性化学习路径在 TVET 中的受控实验评估",based_gap:"LLM 个性化学习路径缺乏受控实验验证",
+   rq:"与传统路径相比，LLM 生成的个性化学习路径对技能达标率的影响有多大？",
+   feasibility:"可复用开源 LLM 与现有平台；实验设计是主要工作量；伦理审查需预留时间。",
+   support:[{title:"LLM-assisted Curriculum Design: A Systematic Review",evidence_sentence:"本综述自述未见受控实验支撑（题录卡摘要）"},
+    {title:"Large Language Models for Personalized Learning Paths",evidence_sentence:"Most studies lack controlled experiments.（讨论节）"}]},
+  {name:"教育数据挖掘方法在职业教育质量评价中的适用性",based_gap:"LLM 个性化学习路径缺乏受控实验验证",
+   rq:"EDM 方法在 TVET 质量评价中的适配性与局限是什么？",
+   feasibility:"文献综述 + 小规模数据验证可行；数据获取依赖合作院校。",
+   support:[{title:"职业教育数字化转型中的学习者画像研究",evidence_sentence:"「…缺少画像与教学干预联动的实证。」（引言）"}]}],
+ filtered_gaps:1,filtered_gap_titles:["学习分析与质量评价缺少部署实证（示例）"],
+ usage:{calls:12,prompt:20860,completion:3740,total:24600},
+ model:"演示模型（内置示例）",base:"https://demo.example.com/v1",lang:"中文",
+ estimate:23000,finished_at:"2026-12-03T10:00:00.000Z"
+};
+/* 演示入口：只读打开结果页（内置数据集），页顶常驻「演示数据 · 非真实分析」标注；
+ * 不发起任何分析请求、不写任何用户项目；未登录亦可查看 */
+function openDemo(){
+ DEMO=true;RES=DEMO_RESULT;CURRENT=null;TASK=null;
+ hidePages();$("page-results").classList.remove("hidden");
+ $("demoBar").classList.remove("hidden");
+ $("crumb").innerHTML='<span>演示数据（只读示例 · 非真实分析）</span>';
+ $("sideCur").classList.add("hidden");
+ if(window.innerWidth>=1440){$("resWork").classList.add("panel-open");$("resWork").classList.remove("panel-closed")}
+ else{$("resWork").classList.remove("panel-open")}
+ document.body.classList.toggle("panel-open",$("resWork").classList.contains("panel-open"));
+ resTab(1);
+ toast("已进入演示模式：内置示例数据，仅用于预览报告形态",4000)}
+function exitDemo(){DEMO=false;$("demoBar").classList.add("hidden");
+ if(AUTH.token)goProjects();else showAuth()}
+
+/* ================= 10. 文档（隐私声明 / 指引） ================= */
+function showDoc(kind){
+ const docs={
+  privacy:{t:"隐私声明",h:`<p style="color:var(--txt2);font-size:13px"><b>本版本为服务端架构：文献数据与 Key 托管于服务端，分析管线在服务端执行。</b></p>
+   <p style="color:var(--txt2);font-size:13px;margin-top:8px">1. 上传的 PDF 由服务端在内存中解析为纯文本：原文缓冲解析后立即丢弃、不落盘；解析出的文本仅暂存于服务端数据库用于分析与断点续跑，任务进入终态（完成/失败）后立即清除。</p>
+   <p style="color:var(--txt2);font-size:13px;margin-top:6px">2. 文献标题、摘要与解析文本仅在执行你发起的分析任务时，由服务端发送至你所配置的模型接口；API Key 由服务端解密注入，前端任何页面都不保存、不回传明文。</p>
+   <p style="color:var(--txt2);font-size:13px;margin-top:6px">3. API Key 以 AES-256-GCM 加密存储于服务端数据库（主密钥来自服务端环境变量，不与数据同置）；任何接口只返回掩码（如 sk-1****abcd）。可随时查看（掩码）、更换、删除。</p>
+   <p style="color:var(--txt2);font-size:13px;margin-top:6px">4. 项目、文献与分析结果保存于服务端数据库；删除项目为软删除，30 天后彻底删除。</p>
+   <p style="color:var(--txt2);font-size:13px;margin-top:6px">5. 分析结果由 AI 生成，仅供研究参考，需人工核实。</p>`},
+  terms:{t:"服务条款（示例）",h:`<p style="color:var(--txt2);font-size:13px">分析结果由 AI 生成，仅供研究参考，需人工核实。免费额度计次功能即将上线（当前版本不限次）；BYOK 模式下模型调用的费用与合规责任由你的 Key 承担。同一项目同时仅允许一个进行中的分析任务。</p>`},
+  byok:{t:"帮助与指引",h:`<p style="color:var(--txt2);font-size:13px"><b>如何申请 API Key</b><br>以 OpenAI 为例：platform.openai.com → API keys → Create new secret key → 复制 sk- 开头的密钥。DeepSeek（platform.deepseek.com）与 Kimi（platform.moonshot.cn）同理，各自开放平台均可创建。</p>
+   <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>接口地址怎么填</b><br>DeepSeek：https://api.deepseek.com/v1 ｜ OpenAI 官方：https://api.openai.com/v1 ｜ Kimi：https://api.moonshot.cn/v1。自定义中转请填写到 /v1 一级；保存 Key 时请一并保存接口地址与模型名。</p>
+   <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>测试连接失败怎么办</b><br>连接测试由服务端发出探测请求（不再受浏览器 CORS 限制）：鉴权失败（401/403）请检查 Key；地址错误（404）请确认以 /v1 结尾；限流（429）请稍后重试；网络错误说明服务端无法访问该地址。</p>
+   <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>token 熔断</b><br>启动分析时给出 token 用量粗估；实际消耗达到预估 ×1.5 时任务自动暂停，由你确认后继续（熔断线放宽一档）或终止并保留已产出部分。</p>
+   <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>断点续跑</b><br>分析任务在服务端执行：每阶段/每篇完成即落库，关闭浏览器任务照跑；重开页面从进度页恢复。服务重启时进行中任务会标记失败（可重新发起），暂停任务可通过确认点/熔断操作恢复。</p>
+   <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>DOI 元数据查询</b><br>题录导入页可对 DOI 行调用「查询 DOI 元数据」：服务端依次查询 Semantic Scholar 与 OpenAlex，抓取标题/作者/摘要供预览，确认后入库；双源均失败时建议手动粘贴摘要兜底。</p>`}
+ };
+ const d=docs[kind];$("docBody").innerHTML=`<h3>${d.t}</h3>${d.h}`;openModal("docModal")}
+
+/* ================= 11. 启动 ================= */
+/* 拖拽上传（与服务端上传入口对接，行为同点击选择文件） */
+const dz=$("dropZone");
+["dragenter","dragover"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("drag");$("dropTitle").textContent="松开以添加到清单"}));
+["dragleave"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("drag");$("dropTitle").textContent="拖拽 PDF 文件到此处，或点击选择文件"}));
+dz.addEventListener("drop",e=>{e.preventDefault();dz.classList.remove("drag");$("dropTitle").textContent="拖拽 PDF 文件到此处，或点击选择文件";handleFiles(e.dataTransfer.files)});
+$("modeBadge").textContent="服务端分析 · Key 加密托管";
+loadSession();
+if(AUTH.token){
+ enterApp();
+ /* 会话自查：后台校验 token（401 → 回登录页；网络错误不阻塞进入） */
+ api("/api/auth/me",{retry:0}).catch(e=>{if(e&&e.status===401)onUnauthorized()});
+}else{
+ showAuth();
+}
+</script>
+</body>
+</html>

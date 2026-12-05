@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ResearchGap 交互原型 v0.1（模拟数据）</title>
+<style>
+:root{--pri:#4f46e5;--pri-l:#eef2ff;--ok:#059669;--warn:#d97706;--bad:#dc2626;--txt:#1e293b;--sub:#64748b;--bd:#e2e8f0;--bg:#f8fafc}
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+body{background:var(--bg);color:var(--txt);font-size:14px;line-height:1.6}
+.hidden{display:none!important}
+.banner{background:#fef3c7;color:#92400e;text-align:center;padding:6px;font-size:12px;border-bottom:1px solid #fde68a}
+.page{max-width:960px;margin:0 auto;padding:24px 16px 60px}
+h1{font-size:22px;margin-bottom:4px}h2{font-size:18px;margin:16px 0 8px}h3{font-size:15px;margin:12px 0 6px}
+.sub{color:var(--sub);font-size:13px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:16px;margin-bottom:12px}
+.btn{display:inline-block;border:none;border-radius:8px;padding:8px 16px;font-size:14px;cursor:pointer;background:var(--pri);color:#fff;margin:2px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:#fff;color:var(--pri);border:1px solid var(--pri)}
+.btn.gray{background:#f1f5f9;color:var(--txt);border:1px solid var(--bd)}
+.btn.small{padding:4px 10px;font-size:12px}
+.btn.danger{background:#fff;color:var(--bad);border:1px solid var(--bad)}
+input,select,textarea{width:100%;border:1px solid var(--bd);border-radius:8px;padding:8px 10px;font-size:14px;margin:4px 0}
+textarea{min-height:80px;resize:vertical}
+label{font-size:13px;color:var(--sub)}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.tabs{display:flex;gap:6px;border-bottom:2px solid var(--bd);margin:12px 0}
+.tab{padding:8px 16px;cursor:pointer;border-radius:8px 8px 0 0;color:var(--sub)}
+.tab.on{color:var(--pri);font-weight:600;border-bottom:3px solid var(--pri);margin-bottom:-2px}
+.chip{display:inline-block;background:var(--pri-l);color:var(--pri);border-radius:99px;padding:2px 10px;font-size:12px;margin:2px;cursor:pointer}
+.chip.warn{background:#fef3c7;color:#92400e}
+.chip.gray{background:#f1f5f9;color:var(--sub)}
+.bar{height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden}
+.bar>div{height:100%;background:var(--pri);transition:width .4s}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid var(--bd);padding:6px 8px;text-align:left;vertical-align:top}
+th{color:var(--sub);font-weight:500}
+.status{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px}
+.st-done{background:#dcfce7;color:var(--ok)}.st-run{background:#dbeafe;color:#1d4ed8}.st-wait{background:#f1f5f9;color:var(--sub)}.st-fail{background:#fef3c7;color:#92400e}.st-grey{background:#f1f5f9;color:#94a3b8}
+.toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#1e293b;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:99;max-width:80%;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:#fff;border-radius:12px;max-width:640px;width:100%;max-height:85vh;overflow:auto;padding:20px}
+.notice-dot{position:absolute;top:-4px;right:-6px;background:var(--bad);color:#fff;font-size:10px;border-radius:99px;padding:0 5px}
+.bell{position:relative;cursor:pointer;font-size:20px;padding:4px 8px}
+.header{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#fff;border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:20}
+.logo{font-weight:700;color:var(--pri);font-size:16px}
+.quote{background:#f8fafc;border-left:3px solid var(--pri);padding:8px 12px;margin:6px 0;font-size:13px;color:#334155;border-radius:0 8px 8px 0}
+.gap-grey{opacity:.62}
+.strength{display:flex;height:8px;border-radius:99px;overflow:hidden;width:160px;margin:4px 0}
+.strength i{display:block;height:100%}
+.tooltip{position:fixed;background:#1e293b;color:#fff;padding:8px 12px;border-radius:8px;font-size:12px;z-index:60;max-width:260px;pointer-events:none}
+.note{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:8px;padding:10px 14px;font-size:13px;margin:10px 0}
+.fab-speed{position:fixed;right:16px;bottom:16px;z-index:30}
+footer{margin-top:40px;padding-top:12px;border-top:1px solid var(--bd);color:var(--sub);font-size:12px;display:flex;gap:16px;flex-wrap:wrap}
+footer a{color:var(--pri);cursor:pointer}
+.pnode{cursor:pointer}
+legend{font-size:13px;color:var(--sub);padding:0 6px}
+fieldset{border:1px solid var(--bd);border-radius:8px;margin:8px 0;padding:8px 12px}
+</style>
+</head>
+<body>
+<div class="banner">交互原型 v0.2 · 全部数据为模拟数据 · 仅用于体验产品流程，不解析任何真实文献内容</div>
+
+<!-- 通用头部 -->
+<div id="appHeader" class="header hidden">
+  <div class="row" style="gap:16px"><span class="logo">ResearchGap</span><span class="sub">研究缺口发现与选题推导（原型）</span></div>
+  <div class="row" style="gap:4px">
+    <span class="bell" id="bellBtn" title="站内通知">🔔<span id="bellDot" class="notice-dot hidden">0</span></span>
+    <span class="sub" id="userLabel"></span>
+    <button class="btn small ghost" id="logoutBtn">退出</button>
+  </div>
+</div>
+<div id="notifPanel" class="modal-mask hidden"><div class="modal">
+  <h2>站内通知</h2><div id="notifList"></div>
+  <div class="row" style="justify-content:flex-end"><button class="btn gray" onclick="closeModal()">关闭</button></div>
+</div></div>
+
+<!-- ============ 登录/注册 ============ -->
+<div id="page-auth" class="page" style="max-width:420px;margin-top:60px">
+  <h1>ResearchGap</h1>
+  <p class="sub" style="margin-bottom:16px">从一批文献中发现研究缺口，推导可行选题。</p>
+  <div class="card">
+    <div class="tabs"><div class="tab on" id="authTabL" onclick="authMode('login')">登录</div><div class="tab" id="authTabR" onclick="authMode('reg')">注册</div></div>
+    <label>邮箱</label><input id="email" type="email" placeholder="you@example.com">
+    <div class="row"><input id="code" placeholder="验证码" style="flex:1"><button class="btn ghost" id="sendCodeBtn" onclick="sendCode()">发送验证码</button></div>
+    <div class="sub" id="codeHint" style="margin:4px 0 8px"></div>
+    <button class="btn" style="width:100%" id="authBtn" onclick="doAuth()">登录</button>
+    <div style="text-align:center;margin-top:10px"><a style="color:var(--pri);cursor:pointer;font-size:13px" onclick="quickDemo()">游客快速体验（原型专用，跳过验证码）</a></div>
+  </div>
+  <p class="sub" style="margin-top:12px">登录即表示同意<a style="color:var(--pri);cursor:pointer" onclick="showDoc('privacy')">隐私声明</a>与<a style="color:var(--pri);cursor:pointer" onclick="showDoc('terms')">服务条款（原型示例）</a></p>
+</div>
+
+<!-- ============ 项目列表 ============ -->
+<div id="page-projects" class="page hidden">
+  <div class="row" style="justify-content:space-between">
+    <div><h1>我的项目</h1><p class="sub">每个项目对应一个课题的文献库与分析结果</p></div>
+    <button class="btn" onclick="openModal('newProjModal')">＋ 新建项目</button>
+  </div>
+  <div id="projList" style="margin-top:16px"></div>
+  <div class="card" style="margin-top:16px;background:#fff">
+    <b>本月额度：</b><span id="quotaText"></span> <span class="sub">（免费版每月 5 次完整分析，不结转）</span>
+    <button class="btn small ghost" style="margin-left:8px" onclick="openModal('subModal')">订阅</button>
+  </div>
+</div>
+
+<!-- ============ 项目工作区（添加文献/配置/启动） ============ -->
+<div id="page-config" class="page hidden">
+  <div class="row"><button class="btn small gray" onclick="showPage('projects')">← 返回项目列表</button></div>
+  <h1 id="cfgTitle" style="margin-top:8px"></h1>
+  <div class="tabs">
+    <div class="tab on" id="t1" onclick="cfgTab(1)">① 添加文献</div>
+    <div class="tab" id="t2" onclick="cfgTab(2)">② 模型配置（BYOK）</div>
+    <div class="tab" id="t3" onclick="cfgTab(3)">③ 启动分析</div>
+  </div>
+
+  <!-- 文献 -->
+  <div id="cfg1">
+    <div class="card">
+      <div class="tabs" style="margin:0 0 8px">
+        <div class="tab on" id="lt1" onclick="litTab(1)">上传 PDF 文件</div>
+        <div class="tab" id="lt2" onclick="litTab(2)">题录导入（DOI / BibTeX）</div>
+        <div class="tab" id="lt3" onclick="litTab(3)">粘贴摘要文本</div>
+      </div>
+      <div id="lit1">
+        <p class="sub">选择本地 PDF 文件（可多选，单批 ≤50 篇，单篇 ≤50MB）。<b>原型约定：仅显示文件清单，不读取、不解析正文。</b></p>
+        <input type="file" id="fileInput" accept=".pdf" multiple>
+        <button class="btn ghost" onclick="addDemoPapers()">或添加 8 篇模拟文献（快速体验）</button>
+      </div>
+      <div id="lit2" class="hidden">
+        <p class="sub">每行一条 DOI 或一条 BibTeX 条目（原型按行计数并生成模拟题录）。</p>
+        <textarea id="bibInput" placeholder="10.1234/example.2025&#10;10.5678/example.2024"></textarea>
+        <button class="btn ghost" onclick="importBib()">解析并加入清单</button>
+      </div>
+      <div id="lit3" class="hidden">
+        <p class="sub">格式：第一行为标题，其后为摘要。多条文献用空行分隔。</p>
+        <textarea id="absInput" placeholder="大语言模型在本科编程教学中的应用综述&#10;摘要：本文系统梳理了……"></textarea>
+        <button class="btn ghost" onclick="importAbs()">加入清单</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><b>文献清单（<span id="litCount">0</span>/50）</b><button class="btn small danger" onclick="clearLit()">清空</button></div>
+      <table><thead><tr><th>#</th><th>标题 / 文件名</th><th>类型</th><th>大小</th><th>语种</th><th>状态</th><th></th></tr></thead><tbody id="litBody"></tbody></table>
+    </div>
+  </div>
+
+  <!-- 配置 -->
+  <div id="cfg2" class="hidden">
+    <div class="card">
+      <h3>模型接口（BYOK：费用由你的 API Key 承担）</h3>
+      <label>接口地址</label>
+      <select id="apiBase"><option value="https://api.openai.com/v1">OpenAI 官方</option><option value="https://api.deepseek.com/v1">DeepSeek</option><option value="https://api.moonshot.cn/v1">Kimi（月之暗面）</option><option value="custom">自定义（OpenAI 兼容）</option></select>
+      <div id="customBaseWrap" class="hidden"><label>自定义接口地址</label><input id="customBase" placeholder="https://your-proxy.example.com/v1"></div>
+      <label>模型名称</label><input id="model" value="gpt-4o-mini">
+      <label>API Key</label><input id="apikey" type="password" placeholder="sk-...">
+      <div class="row">
+        <button class="btn ghost" onclick="testConn()">测试连接</button>
+        <button class="btn ghost" onclick="showDoc('byok')">如何申请 API Key？</button>
+        <button class="btn gray" onclick="delKey()" id="delKeyBtn" disabled>删除已存 Key</button>
+      </div>
+      <div id="connResult" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h3>输出语言</h3>
+      <div class="row"><label><input type="radio" name="lang" value="中文" checked> 中文报告</label><label><input type="radio" name="lang" value="英文"> English Report</label></div>
+    </div>
+  </div>
+
+  <!-- 启动 -->
+  <div id="cfg3" class="hidden">
+    <div class="card">
+      <h3>分析前确认</h3>
+      <table><tbody>
+        <tr><th>文献数量</th><td id="sumPapers">0 篇</td></tr>
+        <tr><th>预估 token 消耗</th><td id="sumToken">—</td></tr>
+        <tr><th>预估耗时</th><td id="sumTime">—</td></tr>
+        <tr><th>模型</th><td id="sumModel">未配置</td></tr>
+        <tr><th>Key 状态</th><td id="sumKey">未测试</td></tr>
+        <tr><th>输出语言</th><td id="sumLang">中文</td></tr>
+        <tr><th>本月额度</th><td id="sumQuota">—</td></tr>
+      </tbody></table>
+      <fieldset><legend>确认点模式</legend>
+        <label><input type="radio" name="ckpt" value="auto" checked> 默认：两个确认点自动通过，直接出结果</label><br>
+        <label><input type="radio" name="ckpt" value="step"> 逐步确认：解析后、聚类后暂停，由我检查再继续</label>
+      </fieldset>
+      <div class="note">启动后任务在服务端执行，<b>可以关闭浏览器</b>，随时回来查看进度。PDF 解析完成后即从服务端删除，云端仅保留题录与分析结果。</div>
+      <button class="btn" style="width:100%" onclick="startAnalysis()">🚀 启动分析</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 分析进行页 ============ -->
+<div id="page-run" class="page hidden">
+  <div class="row"><button class="btn small gray" onclick="goProjects()">← 项目列表</button><span class="sub">关闭页面不影响任务，随时回来</span></div>
+  <h1 id="runTitle" style="margin-top:8px"></h1>
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><b id="runPhase">准备中…</b><span class="sub" id="runTimer"></span></div>
+    <div class="bar" style="margin:8px 0"><div id="runBar" style="width:0%"></div></div>
+    <div class="sub" id="runStat"></div>
+  </div>
+  <div id="ckptNote" class="note hidden" style="margin-top:12px"></div>
+  <div id="pausedBar" class="note hidden" style="background:#fffbeb;border-color:#fde68a;color:#92400e"><b>任务已暂停</b>（逐步确认模式）：时间线已冻结，正在等待你完成确认点操作。<button class="btn small" onclick="resumeCkpt()">返回确认点</button></div>
+  <div class="card" id="guideCard" style="background:#eff6ff;border-color:#bfdbfe">
+    <b>👋 第一次使用？系统刚刚完成了这些事：</b>
+    <p class="sub" style="margin-top:4px">① 逐篇解析文献，提取标题、摘要与要点；② 解析失败的篇目自动降级为「题录模式」（仅用标题+摘要参与分析），已标黄；③ 你的 PDF 原文已在解析后删除。点击任意一行可查看解析结果。</p>
+    <button class="btn small" onclick="document.getElementById('guideCard').classList.add('hidden')">我知道了</button>
+  </div>
+  <div class="card">
+    <b>逐篇进度</b>
+    <table><thead><tr><th>#</th><th>文献</th><th>阶段</th><th>状态</th><th>说明</th></tr></thead><tbody id="runBody"></tbody></table>
+  </div>
+  <div id="runDoneWrap" class="hidden" style="text-align:center;margin:16px">
+    <button class="btn" style="font-size:16px;padding:12px 28px" onclick="showResults()">📊 查看分析结果</button>
+  </div>
+  <button class="btn gray fab-speed" id="speedBtn" onclick="toggleSpeed()">原型加速：×1</button>
+</div>
+
+<!-- ============ 结果页 ============ -->
+<div id="page-results" class="page hidden">
+  <div class="row"><button class="btn small gray" onclick="goProjects()">← 项目列表</button></div>
+  <h1 id="resTitle" style="margin-top:8px"></h1>
+  <div class="note" style="background:#fef2f2;border-color:#fecaca;color:#991b1b">⚠️ 以下结论由 AI 基于你上传的模拟文献生成，<b>仅供研究参考，需人工核实</b>。每条结论均可点击「支撑文献」查看依据。</div>
+  <div class="tabs">
+    <div class="tab on" id="rt1" onclick="resTab(1)">📉 缺口报告</div>
+    <div class="tab" id="rt2" onclick="resTab(2)">💡 选题候选清单</div>
+    <div class="tab" id="rt3" onclick="resTab(3)">🗺️ 主题图谱</div>
+  </div>
+  <div id="res1"></div>
+  <div id="res2" class="hidden"></div>
+  <div id="res3" class="hidden"></div>
+</div>
+
+<!-- ============ 弹窗们 ============ -->
+<div id="newProjModal" class="modal-mask hidden"><div class="modal">
+  <h2>新建项目</h2><input id="projName" placeholder="例如：知识图谱在职业教育中的应用">
+  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn gray" onclick="closeModal()">取消</button><button class="btn" onclick="createProj()">创建</button></div>
+</div></div>
+
+<div id="ckpt1Modal" class="modal-mask hidden"><div class="modal">
+  <h2>确认点 ①：解析结果核对</h2>
+  <p class="sub">系统已完成逐篇解析。解析成功的文献提取了要点；失败篇已降级为题录模式。请核对：</p>
+  <table><thead><tr><th>#</th><th>文献</th><th>解析结果</th></tr></thead><tbody id="ckpt1Body"></tbody></table>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn gray" id="ckpt1Back" onclick="confirmCkpt(true)">回看清单</button><button class="btn" onclick="confirmCkpt(false)">确认，进入主题聚类</button></div>
+</div></div>
+
+<div id="ckpt2Modal" class="modal-mask hidden"><div class="modal">
+  <h2>确认点 ②：主题聚类核对</h2>
+  <p class="sub">你的文献被聚为 4 个主题。可在结果页的主题图谱中查看，此处确认后进入缺口推导。</p>
+  <div id="ckpt2Body"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" onclick="confirmCkpt2()">确认，开始缺口推导</button></div>
+</div></div>
+
+<div id="subModal" class="modal-mask hidden"><div class="modal">
+  <h2>免费额度已用完</h2>
+  <p class="sub">免费版每月 5 次完整分析（不结转）。订阅后放宽限额：</p>
+  <table><thead><tr><th>套餐</th><th>限额</th><th>价格（模拟）</th></tr></thead>
+  <tbody><tr><td>免费版</td><td>5 次 / 自然月</td><td>¥0</td></tr>
+  <tr><td><b>专业版</b></td><td>50 次 / 自然月</td><td>¥29 / 月</td></tr></tbody></table>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn gray" onclick="closeModal()">暂不订阅</button><button class="btn" onclick="mockPay()">模拟支付 ¥29</button></div>
+</div></div>
+
+<div id="docModal" class="modal-mask hidden"><div class="modal"><div id="docBody"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn gray" onclick="closeModal()">关闭</button></div>
+</div></div>
+
+<div id="followModal" class="modal-mask hidden"><div class="modal">
+  <h2 id="fqTitle">追问</h2>
+  <div id="fqScope" class="sub" style="margin:6px 0"></div>
+  <textarea id="fqInput" placeholder="例如：为什么说这个方向研究不足？"></textarea>
+  <div class="row" style="justify-content:flex-end"><button class="btn gray" onclick="closeModal()">取消</button><button class="btn" onclick="askFollow()">提问</button></div>
+  <div id="fqAnswer" style="margin-top:10px"></div>
+</div></div>
+
+<script>
+/* ================= 模拟数据 ================= */
+const DEMO = [
+ ["The Role of Knowledge Graphs in Vocational Education Curricula","Knowledge graphs have been applied to curriculum alignment in vocational education, yet few studies evaluate learner outcomes.","2023","英文",2.1],
+ ["基于知识图谱的课程知识点关联研究","本文构建职业教育课程知识点图谱，但缺乏对教学效果的实证检验。","2022","中文",1.4],
+ ["LLM-assisted Curriculum Design: A Systematic Review","We review 32 studies on LLM-assisted curriculum design; evidence on learning gains remains thin.","2024","英文",3.3],
+ ["Large Language Models for Personalized Learning Paths","Personalized path generation with LLMs shows promise, but most studies lack controlled experiments.","2024","英文",2.8],
+ ["职业教育数字化转型中的学习者画像研究","现有研究多停留在画像构建，缺少画像与教学干预联动的实证。","2023","中文",1.9],
+ ["Prompt Strategies for Educational Chatbots","A taxonomy of prompt strategies for tutoring chatbots; few works examine vocational contexts.","2025","英文",2.5],
+ ["A Survey on Educational Data Mining in TVET","EDM in technical-vocational education is underexplored compared with K-12 and higher ed.","2022","英文",1.7],
+ ["学习分析与职业教育质量评价的融合路径","提出融合框架但未报告实际部署与效果数据。","2024","中文",2.2]
+];
+const CLUSTERS = [
+ {name:"知识图谱 × 课程设计",ids:[0,1],avgY:2022.5},
+ {name:"LLM 个性化学习",ids:[2,3,5],avgY:2024.3},
+ {name:"职业教育数字化转型",ids:[4,6,7],avgY:2023.0},
+ {name:"孤立文献",ids:[],avgY:0}
+];
+const GAPS = [
+ {id:1,title:"缺口 1｜知识图谱用于职业教育的「学习效果实证」几乎空白",good:6,bad:1,weak:false,
+  papers:[0,1],quote:"已有研究止步于图谱构建，未见对照实验检验学习者收益。",
+  detail:"8 篇文献中 6 篇只做图谱/画像「构建」，仅 1 篇涉及效果评估且非职业教育语境；证据间存在矛盾：LLM 综述（2024）声称收益显著但无受控实验支撑。"},
+ {id:2,title:"缺口 2｜LLM 个性化学习路径缺乏「受控实验」验证",good:5,bad:2,weak:false,
+  papers:[2,3,5],quote:"Most studies lack controlled experiments; claims rely on self-reported satisfaction.",
+  detail:"3 篇 LLM 文献一致指出受控实验缺失，2 篇职业教育文献从领域侧印证「干预联动实证不足」，两线证据交叉指向同一缺口。"},
+ {id:3,title:"缺口 3｜教育数据挖掘（EDM）在 TVET 领域覆盖稀疏",good:4,bad:0,weak:false,
+  papers:[6,4],quote:"EDM in technical-vocational education is underexplored compared with K-12 and higher ed.",
+  detail:"综述文献直接陈述 TVET 覆盖稀疏；国内文献（数字化转型）未使用 EDM 方法，构成方法空白。"},
+ {id:4,title:"缺口 4｜提示词策略研究未覆盖职业教育场景",good:2,bad:1,weak:true,
+  papers:[5],quote:"Few works examine vocational contexts.",
+  detail:"仅 1 篇文献直接相关，证据薄弱，建议谨慎采用或补充检索。"}
+];
+const TOPICS = [
+ {name:"面向职业教育的知识图谱驱动学习效果实证研究",gap:"缺口 1",feasible:"数据可得性较高（校本课程与成绩数据）；需对照实验设计；周期一学期。",rq:"知识图谱驱动的课程组织能否显著提升职业院校学习者的目标达成度？",papers:[0,1]},
+ {name:"LLM 个性化学习路径在 TVET 中的受控实验评估",gap:"缺口 2",feasible:"可复用开源 LLM 与现有平台；实验设计是主要工作量；伦理审查需预留时间。",rq:"与传统路径相比，LLM 生成的个性化学习路径对技能达标率的影响有多大？",papers:[2,3,5]},
+ {name:"教育数据挖掘方法在职业教育质量评价中的适用性",gap:"缺口 3",feasible:"文献综述+小规模数据验证可行；数据获取依赖合作院校。",rq:"EDM 方法在 TVET 质量评价中的适配性与局限是什么？",papers:[4,6]}
+];
+const FOLLOW_ANS = {
+ 1:"回答限定于本条结论的支撑文献范围：文献《The Role of Knowledge Graphs…》与《基于知识图谱的课程知识点关联研究》均止步于图谱构建；LLM 综述（2024）虽声称收益显著但自述「无受控实验」，构成矛盾信号，故判定为缺口。",
+ 2:"回答限定于本条结论的支撑文献范围：三篇 LLM 文献（2024×2、2025）一致自述缺少 controlled experiments；职业教育侧两篇文献亦无干预实证，交叉印证缺口成立。",
+ 3:"回答限定于本条结论的支撑文献范围：TVET 综述（2022）直接陈述覆盖稀疏；国内数字化转型文献（2023/2024）未采用 EDM 方法，构成方法空白。",
+ 4:"本条为弱证据结论（仅 1 篇直接相关），支撑信息有限，建议先补充检索再判断。"
+};
+const QUOTES = {
+ 0:"「…few studies evaluate learner outcomes in vocational settings.」（第 4 节，模拟原文）",
+ 1:"「…缺乏对教学效果的实证检验。」（结论段，模拟原文）",
+ 2:"「Evidence on learning gains remains thin.」（摘要，模拟原文）",
+ 3:"「Most studies lack controlled experiments.」（讨论节，模拟原文）",
+ 4:"「…缺少画像与教学干预联动的实证。」（引言，模拟原文）",
+ 5:"「Few works examine vocational contexts.」（相关工作节，模拟原文）",
+ 6:"「EDM in TVET is underexplored compared with K-12 and higher ed.」（摘要，模拟原文）",
+ 7:"「…未报告实际部署与效果数据。」（方法节，模拟原文）"
+};
+
+/* ================= 状态与工具 ================= */
+let S = JSON.parse(localStorage.getItem("rg_proto")||"null") || {user:null,projects:[],seq:1,quotaUsed:0,quotaMonth:"2026-12",subscribed:false,notified:[],seenGuide:false};
+function save(){localStorage.setItem("rg_proto",JSON.stringify(S))}
+let SPEED=1, CURRENT=null, CURTAB=1;
+function $(id){return document.getElementById(id)}
+function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
+function openModal(id){$(id).classList.remove("hidden")}
+function closeModal(){$$(".modal-mask").forEach(m=>m.classList.add("hidden"))}
+function $$(sel){return [...document.querySelectorAll(sel)]}
+function fmtSize(mb){return mb.toFixed(1)+" MB"}
+function showPage(p){["auth","projects","config","run","results"].forEach(x=>$("page-"+x).classList.toggle("hidden",x!==p));
+ $("appHeader").classList.toggle("hidden",p==="auth");
+ if(p==="projects")renderProjects(); if(p==="config")renderLit(); if(p==="run")renderRun(); }
+function goProjects(){showPage("projects")}
+
+/* ================= 认证 ================= */
+let sentCode=null,authM="login";
+function authMode(m){authM=m;$("authTabL").classList.toggle("on",m==="login");$("authTabR").classList.toggle("on",m==="reg");$("authBtn").textContent=m==="login"?"登录":"注册并登录"}
+function sendCode(){const e=$("email").value.trim();
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){toast("请输入有效邮箱地址");return}
+ sentCode="888888";$("codeHint").textContent="（原型模拟）验证码已发送至 "+e+"，验证码：888888，10 分钟内有效";toast("验证码已发送（模拟）：888888")}
+function doAuth(){const e=$("email").value.trim();
+ if(!e){toast("请输入邮箱");return}
+ if(!sentCode){toast("请先发送验证码");return}
+ if($("code").value.trim()!==sentCode){toast("验证码错误或已过期（模拟码 888888）");return}
+ S.user=e;save();enterApp()}
+function quickDemo(){S.user="demo@example.com";save();enterApp();toast("已进入游客体验模式")}
+function enterApp(){$("userLabel").textContent=S.user;showPage("projects");renderQuota();renderNotif()}
+$("logoutBtn").onclick=()=>{S.user=null;save();showPage("auth")};
+
+/* ================= 通知 ================= */
+function pushNotify(text){S.notified.unshift({text,time:new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}),read:false});save();renderNotif()}
+function renderNotif(){const unread=S.notified.filter(n=>!n.read).length;
+ $("bellDot").classList.toggle("hidden",!unread);$("bellDot").textContent=unread;
+ $("notifList").innerHTML=S.notified.length?S.notified.map(n=>`<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--bd);padding:6px 0"><span>${n.read?"":"🔵 "}${n.text}</span><span class="sub">${n.time}</span></div>`).join(""):'<p class="sub">暂无通知</p>'}
+$("bellBtn").onclick=()=>{S.notified.forEach(n=>n.read=true);save();renderNotif();openModal("notifPanel")};
+
+/* ================= 项目 ================= */
+function renderQuota(){const remain=S.subscribed?50-S.quotaUsed:5-S.quotaUsed;
+ $("quotaText").innerHTML=`已用 ${S.quotaUsed}/${S.subscribed?50:5} 次（${S.subscribed?"专业版":"免费版"}），剩余 <b>${Math.max(0,remain)}</b> 次`}
+function createProj(){const n=$("projName").value.trim();if(!n){toast("请输入项目名称");return}
+ S.projects.push({id:S.seq++,name:n,papers:[],task:null,lang:"中文"});save();closeModal();renderProjects();toast("项目已创建")}
+function renderProjects(){const el=$("projList");
+ el.innerHTML=S.projects.length?S.projects.map(p=>{
+  let st="未添加文献",extra="";
+  if(p.task){const t=taskState(p);st=t.phaseText;extra=`<div class="bar" style="margin-top:6px"><div style="width:${t.pct}%"></div></div>`}
+  else if(p.papers.length)st=`已有 ${p.papers.length} 篇文献，待配置分析`;
+  return `<div class="card"><div class="row" style="justify-content:space-between">
+   <div><b>${p.name}</b><div class="sub">创建于原型 · ${p.papers.length} 篇文献 · ${st}</div>${extra}</div>
+   <div>${p.task&&!p.task.done?`<button class="btn" onclick="openTask(${p.id})">查看进度</button>`:""}
+   <button class="btn ghost" onclick="openProj(${p.id})">${p.task&&p.task.done?"查看结果":"打开项目"}</button>
+   <button class="btn small danger" onclick="delProj(${p.id})">删除</button></div></div>`}).join("")
+ :'<div class="card sub">还没有项目。点击右上角「＋ 新建项目」开始。</div>'}
+function delProj(id){const p=S.projects.find(x=>x.id===id);
+ openDoc("cascade","删除项目「"+p.name+"」","将软删除项目及其题录与分析结果，30 天后彻底删除。模拟环境下点击确认即删除。");
+ $("docConfirm").innerHTML=`<button class="btn danger" onclick="delProjOk(${id})">确认删除（模拟）</button>`}
+function delProjOk(id){S.projects=S.projects.filter(x=>x.id!==id);save();closeModal();renderProjects();toast("项目已删除（模拟软删除，30 天后彻底删除）")}
+function openProj(id){CURRENT=S.projects.find(x=>x.id===id);
+ if(CURRENT.task&&CURRENT.task.done){showResults();return}
+ showPage("config");$("cfgTitle").textContent="项目："+CURRENT.name;cfgTab(1)}
+function openTask(id){CURRENT=S.projects.find(x=>x.id===id);showPage("run")}
+
+/* ================= 文献清单 ================= */
+let litTabIdx=1;
+function litTab(i){litTabIdx=i;[1,2,3].forEach(x=>$("lit"+x).classList.toggle("hidden",x!==i));[1,2,3].forEach(x=>$("lt"+x).classList.toggle("on",x===i))}
+function cfgTab(i){CURTAB=i;[1,2,3].forEach(x=>$("cfg"+x).classList.toggle("hidden",x!==i));[1,2,3].forEach(x=>$("t"+x).classList.toggle("on",x===i));
+ if(i===3)renderSummary()}
+function guessLang(t){return /[一-龥]/.test(t)?"中文":"英文"}
+function addPaper(title,type,size){const p=CURRENT;
+ if(p.papers.length>=50){toast("已达单批 50 篇上限");return false}
+ if(p.papers.some(x=>x.title===title)){toast("「"+title.slice(0,20)+"…」已在清单中");return false}
+ p.papers.push({title,type,size,lang:guessLang(title),status:"已接收"});save();renderLit();return true}
+$("fileInput").onchange=e=>{let ok=0;[...e.target.files].forEach(f=>{
+ if(!f.name.toLowerCase().endsWith(".pdf")){toast("已拒收非 PDF 文件："+f.name);return}
+ if(f.size>50*1024*1024){toast("已拒收超 50MB 文件："+f.name);return}
+ if(addPaper(f.name,"PDF 全文",(f.size/1048576)||0.1))ok++});
+ toast(ok+" 篇已加入清单（原型仅记录文件名与大小，未读取内容）");e.target.value=""};
+function addDemoPapers(){let ok=0;DEMO.forEach(d=>{if(addPaper(d[0],"PDF 全文",d[4]))ok++});toast(ok+" 篇模拟文献已加入清单")}
+function importBib(){const lines=$("bibInput").value.split("\n").map(s=>s.trim()).filter(Boolean);
+ if(!lines.length){toast("请粘贴 DOI 或 BibTeX 内容");return}
+ let ok=0;lines.forEach((l,i)=>{const doi=(l.match(/10\.\d{4,}\/\S+/)||[])[0];
+ const title=doi?("模拟题录：DOI "+doi):("模拟题录：BibTeX 条目 "+(i+1));
+ if(addPaper(title,"题录导入",0.02))ok++});
+ $("bibInput").value="";toast(ok+" 条题录已加入（原型模拟字段，真实版将经 Semantic Scholar/OpenAlex 抓取）")}
+function importAbs(){const blocks=$("absInput").value.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean);
+ if(!blocks.length){toast("请按格式粘贴标题与摘要");return}
+ let ok=0;blocks.forEach(b=>{const title=b.split("\n")[0].trim();
+ if(addPaper(title.length>40?title.slice(0,40)+"…":title,"粘贴摘要",0.01))ok++});
+ $("absInput").value="";toast(ok+" 条摘要文献已加入")}
+function clearLit(){CURRENT.papers=[];save();renderLit();toast("清单已清空")}
+function delPaper(i){CURRENT.papers.splice(i,1);save();renderLit()}
+function renderLit(){$("litBody").innerHTML=CURRENT.papers.map((p,i)=>`<tr><td>${i+1}</td><td>${p.title}</td><td>${p.type}</td><td>${fmtSize(p.size)}</td><td>${p.lang}</td><td><span class="status st-done">${p.status}</span></td><td><button class="btn small gray" onclick="delPaper(${i})">移除</button></td></tr>`).join("");
+ $("litCount").textContent=CURRENT.papers.length}
+
+/* ================= 模型配置 ================= */
+$("apiBase").onchange=e=>$("customBaseWrap").classList.toggle("hidden",e.target.value!=="custom");
+function testConn(){const key=$("apikey").value.trim();const r=$("connResult");
+ r.innerHTML='<span class="sub">连接测试中…</span>';
+ setTimeout(()=>{
+  if(!key){r.innerHTML='<div class="note" style="background:#fef2f2;border-color:#fecaca;color:#991b1b">❌ Key 为空：请填入 API Key（获取指引见「如何申请 API Key」）</div>';return}
+  if(!key.startsWith("sk-")){r.innerHTML='<div class="note" style="background:#fef2f2;border-color:#fecaca;color:#991b1b">❌ 鉴权失败（模拟）：Key 格式应为 sk- 开头，请检查是否复制完整</div>';return}
+  const m=$("model").value.trim()||"gpt-4o-mini";
+  const hint=m.includes("mini")?'<div class="sub" style="margin-top:6px">⚠️ 当前模型为 mini 系列：建议使用 ≥128K 上下文的模型以获得完整分析能力，分析完整性可能受限。</div>':"";
+  r.innerHTML=`<div class="note" style="background:#f0fdf4;border-color:#bbf7d0;color:#166534">✅ 连接成功（模拟）｜接口：${apiBaseLabel()}｜模型：${m}</div>
+  <div style="margin-top:6px">可用模型（模拟）：<span class="chip">gpt-4o</span><span class="chip">gpt-4o-mini</span><span class="chip">gpt-4.1</span>${hint}</div>`;
+  $("delKeyBtn").disabled=false;toast("连接成功（模拟，未发出真实网络请求）")},1100*SPEED)}
+function apiBaseLabel(){const v=$("apiBase").value;return v==="custom"?($("customBase").value||"自定义接口"):v}
+function delKey(){$("apikey").value="";$("delKeyBtn").disabled=true;$("connResult").innerHTML="";toast("已删除本机保存的 Key（原型不清空输入框历史，真实版将加密清除）")}
+
+/* ================= 启动分析 ================= */
+function renderSummary(){const p=CURRENT,needConn=$("apikey").value.trim().startsWith("sk-");
+ $("sumPapers").textContent=p.papers.length+" 篇";
+ const tok=p.papers.length*6000;
+ $("sumToken").textContent=p.papers.length?("约 "+(tok/1000).toFixed(0)+"K tokens（按 "+(tok*2/1000).toFixed(0)+"K 熔断保护）"):"—";
+ $("sumTime").textContent=p.papers.length?("约 "+Math.ceil(p.papers.length*1.2/60)+" 分钟（原型可加速）"):"—";
+ $("sumModel").textContent=$("model").value||"未配置";
+ $("sumKey").innerHTML=needConn?'<span class="status st-done">已就绪（模拟）</span>':'<span class="status st-fail">未测试 / 未填</span>';
+ $("sumLang").textContent=document.querySelector('input[name="lang"]:checked').value;
+ $("sumQuota").innerHTML=S.subscribed?"专业版 "+S.quotaUsed+"/50":"免费版 "+S.quotaUsed+"/5"}
+function startAnalysis(){const p=CURRENT;
+ if(!p.papers.length){toast("请先添加文献");cfgTab(1);return}
+ if(!$("apikey").value.trim().startsWith("sk-")){toast("请先完成模型配置并测试连接");cfgTab(2);return}
+ const limit=S.subscribed?50:5;
+ if(S.quotaUsed>=limit){openModal("subModal");return}
+ S.quotaUsed++;save();
+ const stepMode=document.querySelector('input[name="ckpt"]:checked').value==="step";
+ p.lang=document.querySelector('input[name="lang"]:checked').value;
+ p.task={start:Date.now(),accel:SPEED,done:false,c1:false,c2:false,stepMode,n:p.papers.length};
+ save();showPage("run")}
+function toggleSpeed(){SPEED=SPEED===1?5:1;$("speedBtn").textContent="原型加速：×"+SPEED;
+ if(CURRENT&&CURRENT.task&&!CURRENT.task.done){CURRENT.task.accel=SPEED;save()}toast("模拟速度 ×"+SPEED)}
+
+/* ================= 任务时间线（可跨页面恢复） ================= */
+function taskState(p){const t=p.task;if(!t)return null;
+ const step=1200/Math.min(t.accel,SPEED||t.accel);
+ const n=t.n;
+ const pausedExtra=t.pausedAt?(Date.now()-t.pausedAt):(t.pausedMs||0);
+ const el=Date.now()-t.start-pausedExtra;
+ const tParseEnd=t.start+pausedExtra+n*step,tClusterEnd=tParseEnd+3000/(t.accel||SPEED),tInferEnd=tClusterEnd+4000/(t.accel||SPEED);
+ const doneCount=Math.min(n,Math.max(0,Math.floor(el/step)));
+ const failIdx=[2,5];
+ let phase,pct,phaseText;
+ if(t.done){phase="done";pct=100;phaseText="分析完成"}
+ else if(el>=tInferEnd){phase="infer";pct=95;phaseText="缺口推导中"}
+ else if(el>=tClusterEnd){phase="cluster";pct=80;phaseText="主题聚类中"}
+ else if(el>=tParseEnd){phase="parsed";pct=60;phaseText="等待确认点①"+(t.stepMode?"（逐步确认模式）":"（自动通过）")}
+ else{phase="parse";pct=Math.round(60*doneCount/n);phaseText="解析中 "+doneCount+"/"+n}
+ return{phase,pct,phaseText,doneCount,failIdx,step,tParseEnd,tClusterEnd,tInferEnd,el}}
+function finishTask(p){if(!p.task.done){p.task.done=true;save();pushNotify("「"+p.name+"」分析完成，可查看结果");renderQuota()}}
+function renderRun(){const p=CURRENT;if(!p||!p.task){return}
+ $("runTitle").textContent="分析进行中："+p.name;
+ $("guideCard").classList.toggle("hidden",S.seenGuide);
+ const st=taskState(p);if(!st)return;
+ $("runBar").style.width=st.pct+"%";$("runPhase").textContent=st.phaseText;
+ const el=Math.round(st.el/1000);
+ $("runTimer").textContent="已进行 "+Math.floor(el/60)+" 分 "+el%60+" 秒（模拟）";
+ const failIdx=st.failIdx;
+ $("runBody").innerHTML=p.papers.map((pp,i)=>{
+  let status,txt;
+  if(i<st.doneCount){status=failIdx.includes(i)?"st-fail":"st-done";txt=failIdx.includes(i)?"已降级":"已解析"}
+  else if(i===st.doneCount&&st.phase==="parse"){status="st-run";txt="解析中"}
+  else{status="st-wait";txt="排队中"}
+  return `<tr class="${failIdx.includes(i)&&i<st.doneCount?'gap-grey':''}"><td>${i+1}</td><td>${pp.title}</td><td>${st.phase==="parse"?"解析":st.phase==="parsed"?"待确认":st.phase}</td><td><span class="status ${status}">${txt}</span></td><td class="sub">${failIdx.includes(i)&&i<st.doneCount?"解析失败：疑似扫描件，已降级为题录模式，不影响其他篇":i<st.doneCount?"已提取要点（模拟）":"—"}</td></tr>`}).join("");
+ const fails=st.doneCount>0?failIdx.filter(i=>i<st.doneCount).length:0;
+ $("runStat").textContent=`成功 ${Math.max(0,st.doneCount-fails)} 篇 · 降级 ${fails} 篇 · 共 ${p.task.n} 篇`;
+ // 阶段推进（v0.2：自动模式确认点改为非阻塞提示；逐步模式暂停时间线等待确认）
+ if(st.phase!=="parse"&&st.phase!=="done"){
+  if(p.task.stepMode){
+   if(!p.task.c1){
+    if(!p.task.pausedAt){p.task.pausedAt=Date.now();save()}
+    $("ckpt1Body").innerHTML=p.papers.map((pp,i)=>{const f=st.failIdx.includes(i);
+     return `<tr><td>${i+1}</td><td>${pp.title}</td><td>${f?'<span class="status st-fail">降级：仅题录+摘要参与分析</span>':"要点已提取（模拟）"}</td></tr>`}).join("");
+    $("ckpt1Back").classList.remove("hidden");
+    openModal("ckpt1Modal")}
+  } else {
+   if(!p.task.c1){p.task.c1=true;save();
+    const nf=st.failIdx.filter(i=>i<st.doneCount).length;
+    $("ckptNote").innerHTML=`<b>解析完成：</b>成功 ${st.doneCount-nf} 篇 · 降级 ${nf} 篇，确认点①已自动通过，正在进入主题聚类。 <button class="btn small ghost" onclick="showCkptDetail()">查看解析结果</button>`;
+    $("ckptNote").classList.remove("hidden")}
+   if((st.phase==="cluster"||st.phase==="infer")&&!p.task.c2){p.task.c2=true;save()}
+  }
+ }
+ $("pausedBar").classList.toggle("hidden",!(p.task.stepMode&&p.task.pausedAt&&$("ckpt1Modal").classList.contains("hidden")&&$("ckpt2Modal").classList.contains("hidden")));
+ if(Date.now()>=st.tInferEnd)finishTask(p);
+ if(!p.task.done)setTimeout(renderRun,600);
+ else{$("runPhase").textContent="分析完成";$("runBar").style.width="100%";$("runDoneWrap").classList.remove("hidden");$("pausedBar").classList.add("hidden")}}
+function showCkptDetail(){$("ckpt1Body").innerHTML=CURRENT.papers.map((pp,i)=>{const f=[2,5].includes(i);
+ return `<tr><td>${i+1}</td><td>${pp.title}</td><td>${f?'<span class="status st-fail">降级：仅题录+摘要参与分析</span>':"要点已提取（模拟）"}</td></tr>`}).join("");
+ $("ckpt1Back").classList.add("hidden");openModal("ckpt1Modal")}
+function resumeCkpt(){const t=CURRENT.task;closeModal();
+ if(!t.c1){$("ckpt1Body").innerHTML=CURRENT.papers.map((pp,i)=>{const f=[2,5].includes(i);
+  return `<tr><td>${i+1}</td><td>${pp.title}</td><td>${f?'<span class="status st-fail">降级：仅题录+摘要参与分析</span>':"要点已提取（模拟）"}</td></tr>`}).join("");
+  $("ckpt1Back").classList.remove("hidden")}
+ else if(!t.c2){$("ckpt2Body").innerHTML=CLUSTERS.map(c=>`<div class="row" style="margin:4px 0"><span class="chip">${c.name}</span><span class="sub">${c.ids.length} 篇 · 平均年份 ${c.avgY||"—"}</span></div>`).join("");
+  $("ckpt1Back").classList.add("hidden")}
+ openModal(t.c1?"ckpt2Modal":"ckpt1Modal")}
+function confirmCkpt(back){const t=CURRENT.task;closeModal();
+ if(back){/* 回看清单：保持暂停，用户看完可从暂停条返回 */
+  $("pausedBar").classList.remove("hidden");return}
+ if(t.pausedAt){t.pausedMs=(t.pausedMs||0)+(Date.now()-t.pausedAt);t.pausedAt=null}
+ t.c1=true;save();toast("已确认，进入主题聚类（模拟）")}
+function confirmCkpt2(){const t=CURRENT.task;closeModal();
+ if(t.pausedAt){t.pausedMs=(t.pausedMs||0)+(Date.now()-t.pausedAt);t.pausedAt=null}
+ t.c2=true;save();toast("已确认，开始缺口推导（模拟）")}
+
+/* ================= 结果页 ================= */
+function showResults(){showPage("results");$("resTitle").textContent="分析结果："+CURRENT.name;resTab(1)}
+function resTab(i){[1,2,3].forEach(x=>$("res"+x).classList.toggle("hidden",x!==i));[1,2,3].forEach(x=>$("rt"+x).classList.toggle("on",x===i));
+ if(i===1)renderGaps();if(i===2)renderTopics();if(i===3)renderMap()}
+function strengthBar(g){const tot=g.good+g.bad;const w=Math.round(g.good/tot*70),b=Math.round(g.bad/tot*30);
+ return `<div class="strength" title="支持 ${g.good} 篇 / 矛盾 ${g.bad} 处"><i style="width:${w}%;background:var(--ok)"></i><i style="width:${b}%;background:var(--bad)"></i></div><span class="sub">支持 ${g.good} 篇 · 矛盾 ${g.bad} 处${g.weak?' · <span class="chip warn">弱证据，建议谨慎</span>':""}</span>`}
+function renderGaps(){$("res1").innerHTML=GAPS.map(g=>`
+ <div class="card ${g.weak?"gap-grey":""}">
+  <div class="row" style="justify-content:space-between"><b>${g.title}</b>${strengthBar(g)}</div>
+  <p class="sub" style="margin:6px 0">${g.detail}</p>
+  <div>支撑文献：${g.papers.map(i=>`<span class="chip" onclick="toggleQuote('q${g.id}_${i}')">📎 ${DEMO[i][0].slice(0,32)}…</span>`).join("")}</div>
+  ${g.papers.map(i=>`<div id="q${g.id}_${i}" class="quote hidden"><b>${DEMO[i][0]}</b>（${DEMO[i][2]}，${DEMO[i][3]}）<br>${QUOTES[i]}</div>`).join("")}
+  <div class="row" style="margin-top:8px"><button class="btn small ghost" onclick="openFollow(${g.id})">💬 对这条结论追问</button></div>
+ </div>`).join("")}
+function toggleQuote(id){$(id).classList.toggle("hidden")}
+function openFollow(gid){const g=GAPS.find(x=>x.id===gid);
+ $("fqTitle").textContent="追问："+g.title.slice(0,26)+"…";
+ $("fqScope").innerHTML="回答将限定于本条结论的支撑文献范围（"+g.papers.map(i=>"《"+DEMO[i][0].slice(0,24)+"…》").join("、")+"），并附引用。";
+ $("fqAnswer").innerHTML="";$("fqInput").value="";openModal("followModal");$("followModal").dataset.gid=gid}
+function askFollow(){const gid=$("followModal").dataset.gid;const q=$("fqInput").value.trim();
+ if(!q){toast("请输入问题");return}
+ $("fqAnswer").innerHTML=`<div class="quote"><b>回答（限定范围，模拟）：</b><br>${FOLLOW_ANS[gid]}</div><p class="sub" style="margin-top:4px">⚠️ 以上为 AI 生成，仅供研究参考，需人工核实。</p>`}
+
+function renderTopics(){$("res2").innerHTML='<p class="sub" style="margin-bottom:8px">候选选题按证据充分度排序；每个字段缺失的选题不应出现——这是验收标准之一（PRD-F5）。</p>'+TOPICS.map((t,i)=>`
+ <div class="card"><b>选题 ${i+1}｜${t.name}</b>
+ <table style="margin-top:6px"><tbody>
+ <tr><th style="width:110px">所基于缺口</th><td><span class="chip">${t.gap}</span>（可在「缺口报告」标签查看）</td></tr>
+ <tr><th>可行性简评</th><td>${t.feasible}</td></tr>
+ <tr><th>初步研究问题</th><td>RQ：${t.rq}</td></tr>
+ <tr><th>支撑文献</th><td>${t.papers.map(i2=>`<span class="chip" onclick="toggleQuote('tq${i}_${i2}')">📎 ${DEMO[i2][0].slice(0,30)}…</span>`).join("")}</td></tr>
+ </tbody></table>
+ ${t.papers.map(i2=>`<div id="tq${i}_${i2}" class="quote hidden"><b>${DEMO[i2][0]}</b>（${DEMO[i2][2]}，${DEMO[i2][3]}）<br>${QUOTES[i2]}</div>`).join("")}
+ <div class="row" style="margin-top:6px"><span class="chip gray">原型提示：真实版提供复制与导出（本期不做导出文件）</span></div>
+ </div>`).join("")}
+
+/* ---- 主题图谱 ---- */
+let hovered=null;
+function clusterPos(i){return[[200,140],[470,120],[330,290],[740,300]][i]}
+function renderMap(){const W=860,H=420;
+ const bubbles=CLUSTERS.map((c,i)=>{const[x,y]=clusterPos(i);const r=c.ids.length?46+c.ids.length*10:30;
+  const isGap=(i===0||i===2);
+  const col=c.avgY<2023?"#93c5fd":c.avgY<2024?"#60a5fa":"#2563eb";
+  return {i,x,y,r,col,c,isGap}}).filter(b=>b.c.ids.length||b.i===3);
+ $("res3").innerHTML=`
+ <div class="row"><span class="chip gray">节点大小 = 文献数</span><span class="chip" style="background:#dbeafe;color:#1e3a8a">颜色 = 平均年份（浅→2022，深→2024+）</span><span class="chip" style="background:#fee2e2;color:#991b1b">红色虚线圈 = 缺口区域</span><button class="btn small gray" onclick="renderMap()">重置筛选</button></div>
+ <div class="card" style="padding:8px"><svg id="mapSvg" width="100%" viewBox="0 0 ${W} ${H}" style="max-height:440px"></svg></div>
+ <div class="card hidden" id="mapSide"><b id="mapSideTitle"></b><div id="mapSideBody"></div></div>`;
+ const svg=$("mapSvg");
+ svg.innerHTML=bubbles.map(b=>`
+  ${b.isGap?`<circle cx="${b.x}" cy="${b.y}" r="${b.r+14}" fill="none" stroke="#dc2626" stroke-dasharray="6 5" stroke-width="2"/>`:``}
+  <g class="pnode" data-i="${b.i}">
+   <circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="${b.col}" opacity="0.85"/>
+   <text x="${b.x}" y="${b.y}" text-anchor="middle" fill="#fff" font-size="12" font-weight="600">${b.c.name}</text>
+   <text x="${b.x}" y="${b.y+18}" text-anchor="middle" fill="#fff" font-size="11">${b.c.ids.length?b.c.ids.length+" 篇":"无文献"}</text>
+   ${b.isGap?`<text x="${b.x}" y="${b.y-b.r-20}" text-anchor="middle" fill="#dc2626" font-size="12" font-weight="600">⚠ 缺口区域</text>`:``}
+  </g>`).join("");
+ $$("#mapSvg .pnode").forEach(node=>{
+  const i=+node.dataset.i,b=bubbles.find(x=>x.i===i);
+  node.addEventListener("mousemove",e=>{showTip(e,`<b>${b.c.name}</b><br>${b.c.ids.length} 篇 · 平均年份 ${b.c.avgY||"—"}${b.isGap?"<br>⚠ 该区域存在研究缺口":""}`)});
+  node.addEventListener("mouseleave",hideTip);
+  node.addEventListener("click",()=>openCluster(b))})}
+function showTip(e,html){let t=$("tip");if(!t){t=document.createElement("div");t.className="tooltip";t.id="tip";document.body.appendChild(t)}
+ t.innerHTML=html;t.style.left=Math.min(e.clientX+12,window.innerWidth-280)+"px";t.style.top=(e.clientY+12)+"px";t.style.display="block"}
+function hideTip(){const t=$("tip");if(t)t.style.display="none"}
+function openCluster(b){$("mapSide").classList.remove("hidden");
+ $("mapSideTitle").textContent="主题：「"+b.c.name+"」"+(b.isGap?"（缺口区域）":"");
+ $("mapSideBody").innerHTML=b.c.ids.length?b.c.ids.map(i=>`<div class="card" style="margin:8px 0;padding:10px"><b>${DEMO[i][0]}</b><span class="chip gray">${DEMO[i][2]}</span><div class="sub">${DEMO[i][1]}</div><div class="quote">${QUOTES[i]}</div></div>`).join(""):'<p class="sub" style="margin-top:6px">该聚类仅含 1 篇低相关文献（模拟），不足以形成主题结论。</p>'}
+
+/* ================= 订阅与文档 ================= */
+function mockPay(){S.subscribed=true;save();closeModal();renderQuota();toast("支付成功（模拟）：本月限额已放宽至 50 次")}
+function showDoc(kind,title,extra){
+ const docs={
+  privacy:{t:"隐私声明（原型示例）",h:`<p class="sub">1. 上传的 PDF 仅用于本次解析，解析完成（成功或降级）后立即从服务端删除，备份中不保留原文。</p><p class="sub">2. 云端项目仅保存题录与分析结果。</p><p class="sub">3. API Key 加密存储，仅用于以你名义调用你指定接口，可随时查看（掩码）、更换、删除。</p><p class="sub">4. 删除项目为软删除，30 天后彻底删除。</p>`},
+  terms:{t:"服务条款（原型示例）",h:`<p class="sub">分析结果由 AI 生成，仅供研究参考，需人工核实。免费版每月 5 次完整分析，不结转。</p>`},
+  byok:{t:"如何申请 API Key（指引示例）",h:`<p class="sub">以 OpenAI 为例：platform.openai.com → API keys → Create new secret key → 复制 sk- 开头的密钥粘贴到本页。DeepSeek/Kimi 同理，各自开放平台均可创建。原型中任何 sk- 开头的字符串均可通过「测试连接」。</p>`},
+  cascade:{t:title||"删除确认",h:`<p class="sub">${extra||""}</p><div id="docConfirm" style="margin-top:10px"></div>`}
+ };
+ const d=docs[kind];$("docBody").innerHTML=`<h2>${d.t}</h2>${d.h}`;openModal("docModal")}
+
+/* ================= 启动 ================= */
+$("email").value="";authMode("login");
+if(S.user){enterApp()}else showPage("auth");
+/* 恢复未完成任务：若有进行中任务则提示 */
+(function(){const active=S.projects.find(p=>p.task&&!p.task.done);
+ if(active){CURRENT=active;showPage("run")}})();
+</script>
+</body>
+</html>

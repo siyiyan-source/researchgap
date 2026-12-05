@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>ResearchGap 视觉样板 B · 文献管理与导入（模拟数据 · v0.2 精修版）</title>
+<style>
+:root{
+ --bg:#F7F8FA;--surface:#FFFFFF;--pri:#4338CA;--pri-h:#3730A3;--pri-soft:#EEF2FF;
+ --txt:#172033;--txt2:#64748B;--txt3:#94A3B8;--bd:#E2E8F0;--bd2:#CBD5E1;
+ --ok:#0D9488;--ok-soft:#F0FDFA;--run:#2563EB;--run-soft:#EFF6FF;
+ --warn:#D97706;--warn-soft:#FFF7ED;--bad:#DC2626;--bad-soft:#FEF2F2;
+ --r-s:6px;--r-m:8px;--r-l:10px;
+ --sh1:0 1px 2px rgba(23,32,51,.05);--sh2:0 4px 14px rgba(23,32,51,.08);
+ --f:"Inter",-apple-system,"PingFang SC","Source Han Sans SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:var(--f)}
+body{background:var(--bg);color:var(--txt);font-size:14px;line-height:1.6}
+button{font-family:var(--f);cursor:pointer}
+.hidden{display:none!important}
+/* ===== 框架（三样板统一） ===== */
+.frame{display:grid;grid-template-columns:236px 1fr;min-height:100vh}
+.side{background:var(--surface);border-right:1px solid var(--bd);display:flex;flex-direction:column;padding:16px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:6px 10px 18px}
+.brand-mark{width:28px;height:28px;border-radius:var(--r-m);background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+.brand-name{font-weight:700;font-size:15px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--r-m);color:var(--txt2);font-size:13.5px;margin-bottom:2px;cursor:pointer;transition:background .12s,color .12s}
+.nav-item:hover{background:var(--bg);color:var(--txt)}
+.nav-item.on{background:var(--pri-soft);color:var(--pri);font-weight:600}
+.nav-item svg{width:16px;height:16px}
+.nav-sub{padding-left:26px;font-size:13px}
+.side-sec{font-size:11px;color:var(--txt3);letter-spacing:.6px;padding:16px 12px 6px}
+.quota{margin-top:auto;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-l);padding:14px}
+.quota b{font-size:13px}
+.quota .bar{height:6px;background:var(--bd);border-radius:99px;margin:10px 0 8px;overflow:hidden}
+.quota .bar i{display:block;height:100%;width:40%;background:var(--pri);border-radius:99px}
+.quota a{font-size:12.5px;color:var(--pri);cursor:pointer;font-weight:600}
+.main{display:flex;flex-direction:column;min-width:0}
+.topbar{height:56px;background:var(--surface);border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;padding:0 28px}
+.crumb{color:var(--txt2);font-size:13.5px;display:flex;align-items:center;gap:8px}
+.crumb b{color:var(--txt);font-weight:600}
+.crumb .sepc{color:var(--bd2)}
+.top-right{display:flex;align-items:center;gap:14px}
+.mock-badge{font-size:11px;color:var(--warn);background:var(--warn-soft);border:1px solid #FDE1C0;padding:3px 10px;border-radius:99px;cursor:default}
+.icon-btn{width:34px;height:34px;border-radius:var(--r-m);border:1px solid transparent;background:none;display:grid;place-items:center;color:var(--txt2);position:relative;transition:all .12s}
+.icon-btn:hover{background:var(--bg);color:var(--txt)}
+.icon-btn .dot{position:absolute;top:6px;right:7px;width:7px;height:7px;border-radius:99px;background:var(--bad);border:1.5px solid #fff}
+.avatar{width:30px;height:30px;border-radius:99px;background:var(--pri-soft);color:var(--pri);display:grid;place-items:center;font-size:12px;font-weight:700}
+.content{padding:28px 36px 60px;flex:1;max-width:1280px;width:100%;margin:0 auto}
+/* ===== 按钮（统一体系） ===== */
+.btn{display:inline-flex;align-items:center;gap:7px;border-radius:var(--r-m);font-size:13.5px;font-weight:600;padding:9px 16px;border:1px solid transparent;transition:all .12s}
+.btn svg{width:15px;height:15px}
+.btn-pri{background:var(--pri);color:#fff}.btn-pri:hover{background:var(--pri-h)}
+.btn-sec{background:var(--surface);color:var(--txt);border-color:var(--bd2)}.btn-sec:hover{border-color:var(--txt3);background:var(--bg)}
+.btn-danger{background:var(--surface);color:var(--bad);border-color:#FCA5A5}.btn-danger:hover{background:var(--bad-soft)}
+.btn:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn .impl-tag{font-size:10px;font-weight:600;color:var(--warn);background:var(--warn-soft);border:1px solid #FDE1C0;border-radius:99px;padding:1px 8px;margin-left:4px}
+/* ===== Stepper ===== */
+.stepper{display:flex;align-items:center;margin:6px 0 22px}
+.step{display:flex;align-items:center;gap:10px}
+.step-n{width:26px;height:26px;border-radius:99px;display:grid;place-items:center;font-size:12.5px;font-weight:700;border:1.5px solid var(--bd2);color:var(--txt2);background:var(--surface)}
+.step.on .step-n{background:var(--pri);border-color:var(--pri);color:#fff}
+.step.done .step-n{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.step-t{font-size:13.5px;color:var(--txt2);font-weight:500}
+.step.on .step-t{color:var(--pri);font-weight:600}
+.step-line{flex:1;height:1.5px;background:var(--bd);margin:0 14px;min-width:36px}
+/* ===== 页头 ===== */
+.page-head{margin-bottom:18px}
+.page-head h1{font-size:20px;font-weight:700}
+.page-head .desc{color:var(--txt2);font-size:13px;margin-top:4px}
+/* ===== 分段控件 ===== */
+.seg{display:inline-flex;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-m);padding:3px;gap:2px;margin-bottom:16px}
+.seg button{border:none;background:none;padding:7px 16px;border-radius:var(--r-s);font-size:13px;color:var(--txt2);font-weight:500}
+.seg button.on{background:var(--surface);color:var(--pri);font-weight:600;box-shadow:var(--sh1)}
+/* ===== 上传区 ===== */
+.drop{border:1.5px dashed var(--bd2);border-radius:var(--r-l);background:var(--surface);padding:36px;text-align:center;transition:border-color .15s,background .15s;cursor:pointer}
+.drop:hover{border-color:var(--pri)}
+.drop.drag{border-color:var(--pri);background:var(--pri-soft)}
+.drop svg{width:34px;height:34px;color:var(--txt3);margin-bottom:12px}
+.drop b{display:block;font-size:14.5px;margin-bottom:5px}
+.drop.drag b{color:var(--pri)}
+.drop .hint{color:var(--txt2);font-size:12.5px}
+.limits{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.limit{font-size:11.5px;color:var(--txt2);background:var(--surface);border:1px solid var(--bd);border-radius:99px;padding:3px 10px}
+/* ===== 表格 ===== */
+.panel{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);overflow:hidden;margin-top:20px}
+.panel-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--bd)}
+.panel-head b{font-size:14px}
+.panel-head .cnt{color:var(--txt2);font-weight:400;font-size:13px;margin-left:6px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--txt3);font-weight:500;text-align:left;padding:10px 18px;border-bottom:1px solid var(--bd);font-size:12px;letter-spacing:.3px;white-space:nowrap}
+td{padding:11px 18px;border-bottom:1px solid var(--bd);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tbody tr.main-row{transition:background .1s}
+tbody tr.main-row:hover{background:var(--bg)}
+.t-title{max-width:430px;font-weight:500;color:var(--txt);cursor:pointer;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.t-title:hover{color:var(--pri)}
+tr.detail-row td{background:var(--bg);padding:12px 18px 14px 58px}
+.detail-grid{display:flex;gap:24px;flex-wrap:wrap;font-size:12.5px;color:var(--txt2)}
+.detail-grid b{color:var(--txt);font-weight:600}
+.src{font-size:12px;color:var(--txt2)}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.badge i{width:6px;height:6px;border-radius:99px;display:block}
+.bg-ok{background:var(--ok-soft);color:var(--ok)}.bg-ok i{background:var(--ok)}
+.bg-dup{background:var(--bg);color:var(--txt3);border:1px solid var(--bd)}.bg-dup i{background:var(--txt3)}
+.row-del{opacity:0;border:none;background:none;color:var(--txt3);width:28px;height:28px;border-radius:var(--r-s);display:grid;place-items:center}
+tr.main-row:hover .row-del{opacity:1}
+.row-del:hover{color:var(--bad);background:var(--bad-soft)}
+.footbar{display:flex;justify-content:space-between;align-items:center;margin-top:20px}
+/* ===== 弹窗 / Toast / 原型工具（统一体系） ===== */
+.modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:var(--surface);border-radius:var(--r-l);max-width:460px;width:100%;padding:22px;box-shadow:var(--sh2)}
+.modal h3{font-size:15.5px;margin-bottom:8px}
+.modal p{color:var(--txt2);font-size:13px}
+.modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:#172033;color:#fff;padding:10px 18px;border-radius:var(--r-m);font-size:13px;z-index:99;box-shadow:var(--sh2);max-width:70%}
+.proto-tools{position:fixed;right:20px;bottom:20px;z-index:30}
+.pt-btn{font-size:12px;padding:7px 14px;background:var(--surface);border:1px solid var(--bd);color:var(--txt2);border-radius:99px;box-shadow:var(--sh1)}
+.pt-btn:hover{color:var(--txt);border-color:var(--bd2)}
+.pt-menu{position:absolute;right:0;bottom:40px;background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-m);box-shadow:var(--sh2);padding:6px;min-width:190px}
+.pt-menu div{padding:8px 12px;font-size:12.5px;border-radius:var(--r-s);cursor:pointer;color:var(--txt);white-space:nowrap}
+.pt-menu div:hover{background:var(--bg)}
+</style>
+</head>
+<body>
+<div class="frame">
+  <aside class="side">
+    <div class="brand"><div class="brand-mark">RG</div><div class="brand-name">ResearchGap</div></div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/></svg>我的研究项目</div>
+    <div class="side-sec">当前项目</div>
+    <div class="nav-item on nav-sub">文献库</div>
+    <div class="nav-item nav-sub">分析结果</div>
+    <div class="quota"><b>免费版 · 2 / 5 次</b><div class="bar"><i></i></div><a onclick="toast('订阅说明（原型示例）')">升级专业版 →</a></div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="crumb"><span>我的研究项目</span><span class="sepc">/</span><b>大语言模型驱动的个性化学习路径研究</b><span class="sepc">/</span><span>添加文献</span></div>
+      <div class="top-right"><span class="mock-badge" title="原型内全部文献与结果均为模拟数据">模拟数据</span><button class="icon-btn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a6 6 0 0 0-4 10.5V17h8v-3.5A6 6 0 0 0 12 3Z"/><path d="M9 21h6"/></svg><span class="dot"></span></button><div class="avatar">研</div></div>
+    </div>
+
+    <div class="content">
+      <div class="stepper">
+        <div class="step on"><div class="step-n">1</div><div class="step-t">添加文献</div></div>
+        <div class="step-line"></div>
+        <div class="step"><div class="step-n">2</div><div class="step-t">模型配置</div></div>
+        <div class="step-line"></div>
+        <div class="step"><div class="step-n">3</div><div class="step-t">启动分析</div></div>
+      </div>
+
+      <div class="page-head">
+        <h1>添加文献</h1>
+        <div class="desc">通过三种方式建立本项目的文献库。导入仅建立清单、不触发解析；正式解析在「启动分析」后于服务端进行，完成后立即删除 PDF 原文。</div>
+      </div>
+
+      <div class="seg" style="margin-bottom:16px">
+        <button class="on" onclick="segTab(this,'pdf')">上传 PDF 文件</button>
+        <button onclick="segTab(this,'bib')">DOI / BibTeX 题录</button>
+        <button onclick="segTab(this,'abs')">粘贴摘要文本</button>
+      </div>
+
+      <div id="pane-pdf">
+        <div class="drop" id="dropZone" onclick="document.getElementById('fileInput').click()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3"/><path d="m6 11 6-6 6 6"/><path d="M19 21H5a2 2 0 0 1-2-2v-3"/></svg>
+          <b id="dropTitle">拖拽 PDF 文件到此处，或点击选择文件</b>
+          <div class="hint">支持多选。导入后仅建立清单并记录文件名与大小，正式分析时在服务端解析，解析完成后立即删除原文。</div>
+          <input type="file" id="fileInput" accept=".pdf" multiple style="display:none" onchange="handleFiles(this.files)">
+        </div>
+        <div class="limits">
+          <span class="limit">单批 ≤ 50 篇</span><span class="limit">单篇 ≤ 50 MB</span><span class="limit">仅支持 PDF</span><span class="limit">加密 PDF 将被拒收</span>
+        </div>
+      </div>
+
+      <div id="pane-bib" class="panel hidden" style="padding:18px">
+        <div style="font-weight:600;margin-bottom:8px">粘贴 DOI 列表或 BibTeX 条目</div>
+        <p style="color:var(--txt2);font-size:12.5px;margin-bottom:12px">每行一条 DOI，或整段 BibTeX。正式版将经 Semantic Scholar / OpenAlex 自动抓取标题与摘要（主源 + 兜底，PRD §7）。</p>
+        <textarea style="width:100%;min-height:110px;border:1px solid var(--bd);border-radius:var(--r-m);padding:10px 12px;font-size:13px" placeholder="10.1234/example.2025&#10;10.5678/example.2024"></textarea>
+        <div style="margin-top:12px"><button class="btn btn-sec" disabled>解析并加入清单<span class="impl-tag">样板内未实现</span></button></div>
+      </div>
+
+      <div id="pane-abs" class="panel hidden" style="padding:18px">
+        <div style="font-weight:600;margin-bottom:8px">粘贴「标题 + 摘要」文本</div>
+        <p style="color:var(--txt2);font-size:12.5px;margin-bottom:12px">第一行为标题，其后为摘要；多条文献用空行分隔。适合无法获取 PDF、仅有文摘的情况。</p>
+        <textarea style="width:100%;min-height:110px;border:1px solid var(--bd);border-radius:var(--r-m);padding:10px 12px;font-size:13px" placeholder="大语言模型在本科编程教学中的应用综述&#10;摘要：本文系统梳理了……"></textarea>
+        <div style="margin-top:12px"><button class="btn btn-sec" disabled>加入清单<span class="impl-tag">样板内未实现</span></button></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div><b>文献清单</b><span class="cnt" id="cnt">10 / 50 篇</span></div>
+          <button class="btn btn-danger" onclick="askClear()">清空全部</button>
+        </div>
+        <table>
+          <thead><tr><th style="width:44px">#</th><th>标题 / 文件名</th><th style="width:100px">来源类型</th><th style="width:64px">语种</th><th style="width:88px">大小</th><th style="width:110px">状态</th><th style="width:44px"></th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="footbar">
+        <div style="color:var(--txt2);font-size:12.5px">导入仅建立清单，不触发解析；正式解析发生在「启动分析」之后。</div>
+        <button class="btn btn-pri" onclick="toast('进入下一步：模型配置（样板内不跳转）')">下一步：模型配置 →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 清空二次确认 -->
+<div id="clearModal" class="modal-mask hidden"><div class="modal">
+  <h3>清空全部文献？</h3>
+  <p id="clearMsg">将从清单移除全部文献，不可撤销。</p>
+  <div class="acts"><button class="btn btn-sec" onclick="closeModal()">取消</button><button class="btn btn-danger" onclick="doClear()">确认清空</button></div>
+</div></div>
+
+<!-- 原型工具（统一） -->
+<div class="proto-tools">
+  <button class="pt-btn" onclick="togglePT(event)">原型工具 ▾</button>
+  <div class="pt-menu hidden" id="ptMenu">
+    <div onclick="addMock()">添加 8 篇模拟文献</div>
+    <div onclick="toast('原型内全部文献与结果均为模拟数据')">关于模拟数据</div>
+  </div>
+</div>
+
+<script>
+let LIT=[
+ ["The Role of Knowledge Graphs in Vocational Education Curricula","PDF 全文","英文","2.1 MB","已接收",0],
+ ["基于知识图谱的课程知识点关联研究","PDF 全文","中文","1.4 MB","已接收",0],
+ ["LLM-assisted Curriculum Design: A Systematic Review","PDF 全文","英文","3.3 MB","已接收",0],
+ ["Large Language Models for Personalized Learning Paths","题录导入","英文","—","已接收",0],
+ ["职业教育数字化转型中的学习者画像研究","粘贴摘要","中文","—","已接收",0],
+ ["Prompt Strategies for Educational Chatbots","PDF 全文","英文","2.5 MB","已接收",0],
+ ["A Survey on Educational Data Mining in TVET","题录导入","英文","—","已接收",0],
+ ["学习分析与职业教育质量评价的融合路径","粘贴摘要","中文","—","已接收",0],
+ ["Knowledge Graph Embeddings for Course Recommendation","题录导入","英文","—","已接收",0],
+ ["10.1234/jvet.2025.0412（示例 DOI）","题录导入","中文","—","已接收",0],
+ ["Generative AI in TVET Classrooms: Opportunities, Risks and Governance Challenges for Vocational Education Institutions","PDF 全文","英文","2.0 MB","重复已拦截",1]
+];
+function render(){
+ document.getElementById("cnt").textContent=LIT.length+" / 50 篇";
+ document.getElementById("tbody").innerHTML=LIT.map((r,i)=>{
+  const dup=r[5]===1;
+  const badge=dup?'<span class="badge bg-dup"><i></i>重复已拦截</span>':'<span class="badge bg-ok"><i></i>'+r[4]+'</span>';
+  return `<tr class="main-row">
+   <td style="color:var(--txt3)">${i+1}</td>
+   <td><div class="t-title" onclick="toggleDetail(${i})" title="点击查看完整信息">${r[0]}</div></td>
+   <td><span class="src">${r[1]}</span></td><td>${r[2]}</td><td>${r[3]}</td>
+   <td>${badge}</td>
+   <td>${dup?"":'<button class="row-del" title="移除" onclick="delRow('+i+')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>'}</td></tr>
+  <tr class="detail-row hidden" id="dr${i}"><td colspan="7"><div class="detail-grid">
+   <span>完整标题：<b>${r[0]}</b></span><span>来源类型：<b>${r[1]}</b></span><span>语种：<b>${r[2]}</b></span><span>大小：<b>${r[3]}</b></span>${dup?'<span>说明：<b>与清单中已有条目重复，已被拦截</b></span>':""}
+  </div></td></tr>`}).join("")}
+function toggleDetail(i){document.getElementById("dr"+i).classList.toggle("hidden")}
+function delRow(i){LIT.splice(i,1);render();toast("已移除 1 篇文献")}
+function askClear(){if(!LIT.length){toast("清单已为空");return}
+ document.getElementById("clearMsg").textContent="将从清单移除全部 "+LIT.length+" 篇文献，不可撤销。";
+ document.getElementById("clearModal").classList.remove("hidden")}
+function doClear(){LIT=[];render();closeModal();toast("清单已清空")}
+function closeModal(){document.getElementById("clearModal").classList.add("hidden")}
+function addMock(){const more=[["Generative AI in TVET Classrooms: Opportunities and Risks","PDF 全文","英文","2.0 MB"],["职业教育课程思政的知识图谱构建","PDF 全文","中文","1.2 MB"],["Adaptive Feedback with LLM Tutors","题录导入","英文","—"],["Skill Gap Analysis using Learning Analytics","粘贴摘要","英文","—"],["基于大模型的实训项目推荐研究","粘贴摘要","中文","—"],["Multimodal Learning Analytics: A Survey","题录导入","英文","—"],["职业院校数字资源建设与利用现状","PDF 全文","中文","1.8 MB"],["RAG for Domain-Specific Question Answering","PDF 全文","英文","2.7 MB"]];
+ if(LIT.length+more.length>50){toast("已达 50 篇上限，仅能再加 "+Math.max(0,50-LIT.length)+" 篇");return}
+ more.forEach(m=>LIT.push([...m,"已接收",0]));render();toast("已加入 "+more.length+" 篇模拟文献（原型工具操作）")}
+function handleFiles(fs){let ok=0,rej=0;
+ const room=50-LIT.length;
+ [...fs].forEach(f=>{
+  if(!f.name.toLowerCase().endsWith(".pdf")){rej++;toast("已拒收非 PDF 文件："+f.name);return}
+  if(f.size>50*1024*1024){rej++;toast("已拒收超 50MB 文件："+f.name);return}
+  if(LIT.length>=50){rej++;return}
+  if(ok>=room){rej++;return}
+  LIT.push([f.name,"PDF 全文","英文",(f.size/1048576).toFixed(1)+" MB","已接收",0]);ok++});
+ render();
+ if(rej>0)toast("已加入 "+ok+" 篇；"+rej+" 个文件未加入（超出 50 篇上限或格式不符）");
+ else if(ok>0)toast(ok+" 篇已加入清单（原型仅记录文件名与大小，未读取内容）")}
+function segTab(btn,pane){document.querySelectorAll(".seg button").forEach(b=>b.classList.remove("on"));btn.classList.add("on");
+ ["pdf","bib","abs"].forEach(p=>document.getElementById("pane-"+p).classList.toggle("hidden",p!==pane))}
+function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
+/* 原型工具下拉 */
+function togglePT(e){e.stopPropagation();document.getElementById("ptMenu").classList.toggle("hidden")}
+document.addEventListener("click",e=>{if(!e.target.closest(".proto-tools"))document.getElementById("ptMenu").classList.add("hidden")});
+/* 拖拽 */
+const dz=document.getElementById("dropZone");
+["dragenter","dragover"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("drag");document.getElementById("dropTitle").textContent="松开以添加到清单"}));
+["dragleave","drop"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("drag");document.getElementById("dropTitle").textContent="拖拽 PDF 文件到此处，或点击选择文件"}));
+dz.addEventListener("drop",e=>handleFiles(e.dataTransfer.files));
+render();
+</script>
+</body>
+</html>

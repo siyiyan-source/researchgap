@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>ResearchGap 视觉样板 A · 我的研究项目（模拟数据 · v0.2 精修版）</title>
+<style>
+:root{
+ --bg:#F7F8FA;--surface:#FFFFFF;--pri:#4338CA;--pri-h:#3730A3;--pri-soft:#EEF2FF;
+ --txt:#172033;--txt2:#64748B;--txt3:#94A3B8;--bd:#E2E8F0;--bd2:#CBD5E1;
+ --ok:#0D9488;--ok-soft:#F0FDFA;--run:#2563EB;--run-soft:#EFF6FF;
+ --warn:#D97706;--warn-soft:#FFF7ED;--bad:#DC2626;--bad-soft:#FEF2F2;
+ --r-s:6px;--r-m:8px;--r-l:10px;
+ --sh1:0 1px 2px rgba(23,32,51,.05);--sh2:0 4px 14px rgba(23,32,51,.08);
+ --f:"Inter",-apple-system,"PingFang SC","Source Han Sans SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:var(--f)}
+body{background:var(--bg);color:var(--txt);font-size:14px;line-height:1.6}
+button{font-family:var(--f);cursor:pointer}
+.hidden{display:none!important}
+/* ===== 框架（三样板统一） ===== */
+.frame{display:grid;grid-template-columns:236px 1fr;min-height:100vh}
+.side{background:var(--surface);border-right:1px solid var(--bd);display:flex;flex-direction:column;padding:16px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:6px 10px 18px}
+.brand-mark{width:28px;height:28px;border-radius:var(--r-m);background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+.brand-name{font-weight:700;font-size:15px;letter-spacing:.2px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--r-m);color:var(--txt2);font-size:13.5px;margin-bottom:2px;cursor:pointer;transition:background .12s,color .12s}
+.nav-item:hover{background:var(--bg);color:var(--txt)}
+.nav-item.on{background:var(--pri-soft);color:var(--pri);font-weight:600}
+.nav-item svg{width:16px;height:16px}
+.side-sec{font-size:11px;color:var(--txt3);letter-spacing:.6px;padding:16px 12px 6px}
+.quota{margin-top:auto;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-l);padding:14px}
+.quota b{font-size:13px}
+.quota .bar{height:6px;background:var(--bd);border-radius:99px;margin:10px 0 8px;overflow:hidden}
+.quota .bar i{display:block;height:100%;width:40%;background:var(--pri);border-radius:99px}
+.quota a{font-size:12.5px;color:var(--pri);cursor:pointer;font-weight:600}
+.main{display:flex;flex-direction:column;min-width:0}
+.topbar{height:56px;background:var(--surface);border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;padding:0 28px;gap:16px}
+.crumb{color:var(--txt2);font-size:13.5px;display:flex;align-items:center;gap:8px}
+.crumb b{color:var(--txt);font-weight:600}
+.top-right{display:flex;align-items:center;gap:14px}
+.mock-badge{font-size:11px;color:var(--warn);background:var(--warn-soft);border:1px solid #FDE1C0;padding:3px 10px;border-radius:99px;cursor:default}
+.icon-btn{width:34px;height:34px;border-radius:var(--r-m);border:1px solid transparent;background:none;display:grid;place-items:center;color:var(--txt2);position:relative;transition:all .12s}
+.icon-btn:hover{background:var(--bg);color:var(--txt)}
+.icon-btn .dot{position:absolute;top:6px;right:7px;width:7px;height:7px;border-radius:99px;background:var(--bad);border:1.5px solid #fff}
+.avatar{width:30px;height:30px;border-radius:99px;background:var(--pri-soft);color:var(--pri);display:grid;place-items:center;font-size:12px;font-weight:700}
+.content{padding:32px 36px 60px;flex:1;width:100%;max-width:1280px;margin:0 auto}
+/* ===== 按钮（统一体系） ===== */
+.btn{display:inline-flex;align-items:center;gap:7px;border-radius:var(--r-m);font-size:13.5px;font-weight:600;padding:9px 16px;border:1px solid transparent;transition:all .12s}
+.btn svg{width:15px;height:15px}
+.btn-pri{background:var(--pri);color:#fff}
+.btn-pri:hover{background:var(--pri-h)}
+.btn-sec{background:var(--surface);color:var(--txt);border-color:var(--bd2)}
+.btn-sec:hover{border-color:var(--txt3);background:var(--bg)}
+.btn-danger{background:var(--surface);color:var(--bad);border-color:#FCA5A5}
+.btn-danger:hover{background:var(--bad-soft)}
+.btn:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+/* ===== 页头 ===== */
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:26px;gap:16px}
+.page-head h1{font-size:22px;font-weight:700;letter-spacing:.2px}
+.page-head .desc{color:var(--txt2);font-size:13.5px;margin-top:4px}
+/* ===== 项目网格（响应式：≥1440 三列 / ≥1100 两列 / 其余单列） ===== */
+.proj-grid{display:grid;grid-template-columns:1fr;gap:18px}
+@media(min-width:1100px){.proj-grid{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:1440px){.proj-grid{grid-template-columns:repeat(3,1fr)}}
+.proj{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:22px;display:flex;flex-direction:column;gap:14px;transition:box-shadow .15s,border-color .15s,transform .15s}
+.proj:hover{box-shadow:var(--sh2);border-color:var(--bd2);transform:translateY(-1px)}
+.proj-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.p-title{font-size:15.5px;font-weight:600;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.p-title:hover{color:var(--pri)}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap;flex-shrink:0}
+.badge i{width:6px;height:6px;border-radius:99px;display:block}
+.bg-done{background:var(--ok-soft);color:var(--ok)}.bg-done i{background:var(--ok)}
+.bg-run{background:var(--run-soft);color:var(--run)}.bg-run i{background:var(--run)}
+.bg-idle{background:var(--bg);color:var(--txt2);border:1px solid var(--bd)}.bg-idle i{background:var(--txt3)}
+.meta{color:var(--txt2);font-size:12.5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.meta .sep{color:var(--bd2)}
+/* A1：已完成卡成果数据行 */
+.stat-row{display:flex;align-items:center;gap:0;background:var(--bg);border-radius:var(--r-m);padding:12px 18px}
+.stat{flex:1;text-align:left}
+.stat b{font-size:20px;font-weight:700;color:var(--txt);line-height:1.2}
+.stat span{display:block;font-size:11px;color:var(--txt2);margin-top:2px}
+.stat-div{width:1px;height:30px;background:var(--bd);margin:0 18px}
+/* A1：分析中 */
+.progress{height:6px;background:var(--bd);border-radius:99px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--run);border-radius:99px;transition:width .3s}
+.phase{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--run);font-weight:500}
+.phase svg{width:13px;height:13px}
+/* A1：待配置迷你引导 */
+.steps-mini{display:flex;align-items:center;background:var(--bg);border-radius:var(--r-m);padding:12px 14px}
+.sm{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--txt3)}
+.sm-n{width:20px;height:20px;border-radius:99px;border:1.5px solid var(--bd2);display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--txt3);background:var(--surface)}
+.sm.on{color:var(--pri);font-weight:600}
+.sm.on .sm-n{background:var(--pri);border-color:var(--pri);color:#fff}
+.sm-line{flex:1;height:1.5px;background:var(--bd);margin:0 8px;min-width:14px}
+.proj-foot{display:flex;justify-content:space-between;align-items:center;margin-top:2px}
+/* A5：更多按钮常驻弱显示 */
+.more-wrap{position:relative}
+.icon-btn.more{opacity:.4}
+.proj:hover .icon-btn.more{opacity:1}
+.icon-btn.more:hover{opacity:1;background:var(--bg)}
+.more-menu{position:absolute;right:0;top:36px;background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-m);box-shadow:var(--sh2);padding:6px;min-width:150px;z-index:10}
+.more-menu div{padding:8px 12px;font-size:13px;border-radius:var(--r-s);cursor:pointer;color:var(--txt)}
+.more-menu div:hover{background:var(--bg)}
+.more-menu div.dz{color:var(--bad)}
+.more-menu div:hover.dz{background:var(--bad-soft)}
+/* 空状态 */
+.empty{background:var(--surface);border:1px dashed var(--bd2);border-radius:var(--r-l);padding:64px 24px;text-align:center}
+.empty svg{width:44px;height:44px;color:var(--txt3);margin-bottom:14px}
+.empty b{display:block;font-size:15px;margin-bottom:6px}
+.empty p{color:var(--txt2);font-size:13px;margin-bottom:18px}
+/* A6/U3：原型工具统一 */
+.proto-tools{position:fixed;right:20px;bottom:20px;z-index:30}
+.pt-btn{font-size:12px;padding:7px 14px;background:var(--surface);border:1px solid var(--bd);color:var(--txt2);border-radius:99px;box-shadow:var(--sh1)}
+.pt-btn:hover{color:var(--txt);border-color:var(--bd2)}
+.pt-menu{position:absolute;right:0;bottom:40px;background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-m);box-shadow:var(--sh2);padding:6px;min-width:180px}
+.pt-menu div{padding:8px 12px;font-size:12.5px;border-radius:var(--r-s);cursor:pointer;color:var(--txt);white-space:nowrap}
+.pt-menu div:hover{background:var(--bg)}
+.toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:#172033;color:#fff;padding:10px 18px;border-radius:var(--r-m);font-size:13px;z-index:99;box-shadow:var(--sh2)}
+</style>
+</head>
+<body>
+<div class="frame">
+  <aside class="side">
+    <div class="brand"><div class="brand-mark">RG</div><div class="brand-name">ResearchGap</div></div>
+    <div class="nav-item on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/></svg>我的研究项目</div>
+    <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>帮助与指引</div>
+    <div class="quota"><b>免费版 · 2 / 5 次</b><div class="bar"><i></i></div><a onclick="toast('订阅说明（原型示例）：专业版放宽至 50 次/月')">升级专业版，放宽至 50 次/月 →</a></div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="crumb"><span>我的研究项目</span></div>
+      <div class="top-right">
+        <span class="mock-badge" title="原型内全部文献、引用与分析结果均为模拟数据">模拟数据</span>
+        <button class="icon-btn" title="通知"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a6 6 0 0 0-4 10.5V17h8v-3.5A6 6 0 0 0 12 3Z"/><path d="M9 21h6"/></svg><span class="dot"></span></button>
+        <div class="avatar">研</div>
+      </div>
+    </div>
+
+    <div class="content">
+      <div class="page-head">
+        <div><h1>我的研究项目</h1><div class="desc">每个项目对应一个课题：建立文献库 → AI 分析 → 获得缺口报告与候选选题。</div></div>
+        <button class="btn btn-pri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新建项目</button>
+      </div>
+
+      <div id="grid" class="proj-grid">
+        <!-- 已完成：成果先行 -->
+        <div class="proj">
+          <div class="proj-top"><h3 class="p-title" title="知识图谱在职业教育中的应用调研">知识图谱在职业教育中的应用调研</h3><span class="badge bg-done"><i></i>已完成</span></div>
+          <div class="stat-row">
+            <div class="stat"><b>4</b><span>研究缺口</span></div><div class="stat-div"></div>
+            <div class="stat"><b>3</b><span>候选选题</span></div>
+          </div>
+          <div class="meta">8 篇文献<span class="sep">·</span>更新于今天 09:41</div>
+          <div class="proj-foot">
+            <button class="btn btn-pri">查看分析结果</button>
+            <div class="more-wrap"><button class="icon-btn more" title="更多操作" onclick="toggleMenu(this)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></div>
+          </div>
+        </div>
+
+        <!-- 分析中：阶段与进度 -->
+        <div class="proj">
+          <div class="proj-top"><h3 class="p-title" title="大语言模型驱动的个性化学习路径研究">大语言模型驱动的个性化学习路径研究</h3><span class="badge bg-run"><i></i>分析中 62%</span></div>
+          <div class="progress"><i style="width:62%"></i></div>
+          <div class="meta"><span class="phase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>第 7/12 篇解析中</span><span class="sep">·</span>预计还需 4 分钟</div>
+          <div class="proj-foot">
+            <button class="btn btn-sec">查看进度</button>
+            <div class="more-wrap"><button class="icon-btn more" title="更多操作" onclick="toggleMenu(this)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></div>
+          </div>
+        </div>
+
+        <!-- 待配置：三步引导 -->
+        <div class="proj">
+          <div class="proj-top"><h3 class="p-title" title="学习分析与职业教育质量评价">学习分析与职业教育质量评价</h3><span class="badge bg-idle"><i></i>待配置</span></div>
+          <div class="steps-mini">
+            <div class="sm on"><span class="sm-n">1</span>导入文献</div><div class="sm-line"></div>
+            <div class="sm"><span class="sm-n">2</span>配置模型</div><div class="sm-line"></div>
+            <div class="sm"><span class="sm-n">3</span>启动分析</div>
+          </div>
+          <div class="meta">0 篇文献<span class="sep">·</span>从导入第一批文献开始</div>
+          <div class="proj-foot">
+            <button class="btn btn-pri">开始配置</button>
+            <div class="more-wrap"><button class="icon-btn more" title="更多操作" onclick="toggleMenu(this)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="emptyState" class="empty hidden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+        <b>还没有研究项目</b>
+        <p>新建一个项目，导入你收集的一批文献（≤50 篇），AI 将帮你找出研究缺口并推导候选选题。</p>
+        <button class="btn btn-pri">＋ 新建第一个项目</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="proto-tools">
+  <button class="pt-btn" onclick="togglePT(event)">原型工具 ▾</button>
+  <div class="pt-menu hidden" id="ptMenu">
+    <div onclick="toggleEmpty();closePT()">预览空状态 / 恢复列表</div>
+    <div onclick="toast('原型内全部文献、引用与分析结果均为模拟数据');closePT()">关于模拟数据</div>
+  </div>
+</div>
+
+<script>
+function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2400)}
+function toggleMenu(btn){document.querySelectorAll(".more-menu").forEach(m=>m.remove());
+ const menu=document.createElement("div");menu.className="more-menu";
+ menu.innerHTML='<div onclick="toast(\'重命名（原型示例）\')">重命名项目</div><div onclick="toast(\'导出报告——本期不做，二期规划\')">导出报告（未开放）</div><div class="dz" onclick="toast(\'删除为软删除，30 天后彻底清除（模拟）\')">删除项目</div>';
+ btn.parentElement.appendChild(menu);
+ menu.addEventListener("click",()=>menu.remove()); /* D1：点击任意菜单项后关闭菜单 */
+ setTimeout(()=>document.addEventListener("click",function h(e){if(!menu.contains(e.target)&&e.target!==btn){menu.remove();document.removeEventListener("click",h)}}),0)}
+function toggleEmpty(){const g=document.getElementById("grid"),e=document.getElementById("emptyState");
+ const show=e.classList.contains("hidden");
+ e.classList.toggle("hidden",!show);g.classList.toggle("hidden",show);
+ toast(show?"已切换为空状态预览":"已恢复项目列表")}
+function togglePT(e){e.stopPropagation();document.getElementById("ptMenu").classList.toggle("hidden")}
+function closePT(){document.getElementById("ptMenu").classList.add("hidden")}
+document.addEventListener("click",e=>{if(!e.target.closest(".proto-tools"))closePT()});
+</script>
+</body>
+</html>

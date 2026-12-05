@@ -1,0 +1,31 @@
+# render.yaml —— Render 免费层部署配置（Blueprint）
+# 使用方式：Render 控制台 → New → Blueprint → 选择本仓库，Render 会读取本文件自动创建服务。
+# 或手动创建 Web Service 时按下述参数填写。
+# 注意：
+# - DATABASE_URL 不写进本文件（密钥不入库），在 Render 控制台 Environment 页粘贴 Neon 连接串；
+# - MASTER_KEY 同理，首次部署前在 Render 控制台生成（可用任意高熵随机串，如 32 位以上字母数字）；
+# - 免费层实例 15 分钟无流量会休眠，由 GitHub Actions 定时 ping 保活（见 DEPLOY.md 第 6 步）。
+services:
+  - type: web
+    name: researchgap-server
+    runtime: node
+    plan: free
+    region: singapore            # 离中国大陆最近的可用区域
+    rootDir: server              # 服务代码位于仓库 server/ 目录
+    buildCommand: npm install
+    startCommand: node index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false              # 由用户在控制台填入 Neon 连接串（含 ?sslmode=require）
+        previewValue: ""
+      - key: MASTER_KEY
+        sync: false              # 由用户在控制台填入高熵随机串（Key 加密主密钥）
+        previewValue: ""
+      - key: CORS_ORIGIN
+        sync: false              # 前端 GitHub Pages 地址，如 https://<用户名>.github.io/repo（多个用英文逗号分隔）
+        previewValue: ""
+      - key: MOCK
+        value: "0"               # 生产固定为 0；仅本地/测试环境用 1 开启内置剧本
+      - key: NODE_VERSION
+        value: "20"
