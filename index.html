@@ -640,7 +640,10 @@ let lookupPrev=[];          /* DOI 元数据预览缓存 */
 function loadSession(){
  try{const s=JSON.parse(localStorage.getItem(LS_AUTH)||"null");
   if(s&&s.token&&s.email&&s.expiresAt&&new Date(s.expiresAt)>new Date())AUTH=s;
-  else AUTH={token:null,email:null,expiresAt:null};
+  else{AUTH={token:null,email:null,expiresAt:null};
+   /* v1.3：本地已过期的会话不再静默丢弃——按「刷新（过期）→登录页+过期提示」口径提示 */
+   if(s&&s.token)toast("登录已过期，请重新登录");
+  }
  }catch(e){AUTH={token:null,email:null,expiresAt:null}}
 }
 function saveSession(){localStorage.setItem(LS_AUTH,JSON.stringify(AUTH))}
@@ -1585,6 +1588,21 @@ function toggleResPanel(){const w=$("resWork");
 /* ================= 9. 演示数据（独立只读入口：内置示例数据集，不调用分析接口、不写用户项目） ================= */
 /* 演示入口：只读打开结果页（内置数据集），页顶常驻「演示数据 · 非真实分析」标注；
  * 不发起任何分析请求、不写任何用户项目；未登录亦可查看 */
+
+/* ================= 启动（v1.3）：会话恢复 =================
+ * 修复「刷新即登出」：loadSession 原设计已定义未调用（Dev-B 交付简报明写 boot 恢复会话），此处补齐原设计。
+ * · 无有效会话 → 登录页（DOM 初始态即登录页，无需动作；本地过期由 loadSession 提示）；
+ * · 有有效会话 → 恢复 AUTH 并直接进入应用（刷新免登录），随后后台 /api/auth/me 静默校验：
+ *   401（token 服务端失效/被删）→ 清会话回登录页并提示；网络错误（冷启动重试由 api 内部处理，
+ *   重试耗尽抛 ApiError(0,…)）→ 保留会话不打扰，避免误清。 */
+loadSession();
+if(AUTH.token){
+ enterApp();
+ api("/api/auth/me",{silent401:true,retry:3}).catch(e=>{
+  /* AUTH.token 仍在才提示：enterApp 触发的 /api/projects 若已 401 清会话，避免双重 toast */
+  if(e.status===401&&AUTH.token){clearSession();stopRunLoop();showAuth();toast("登录已过期，请重新登录")}
+ });
+}
 </script>
 </body>
 </html>
