@@ -193,6 +193,9 @@ tr.detail-row td{background:var(--bg);padding:12px 18px 14px 58px}
 .row-del{opacity:0;border:none;background:none;color:var(--txt3);width:28px;height:28px;border-radius:var(--r-s);display:grid;place-items:center}
 tr.main-row:hover .row-del{opacity:1}
 .row-del:hover{color:var(--bad);background:var(--bad-soft)}
+.row-retry{border:1px solid var(--bd);background:var(--surface);color:var(--pri);font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:99px;cursor:pointer;margin-right:6px;white-space:nowrap}
+.row-retry:hover{border-color:var(--pri);background:var(--pri-soft)}
+.row-retry:disabled{opacity:.6;cursor:default}
 .footbar{display:flex;justify-content:space-between;align-items:center;margin-top:20px}
 .fgroup{background:var(--surface);border:1px solid var(--bd);border-radius:var(--r-l);padding:20px 22px;margin-bottom:14px}
 .fgroup h3{font-size:14.5px;margin-bottom:10px}
@@ -654,6 +657,31 @@ function $(id){return document.getElementById(id)}
 function toast(m,dur){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),dur||2600)}
 function openModal(id){$(id).classList.remove("hidden")}
 function closeModal(){document.querySelectorAll(".modal-mask").forEach(m=>m.classList.add("hidden"))}
+/* ================= 10. 文档（v1.5：补齐 showDoc——隐私声明/服务条款/帮助指引 4 处入口此前悬空）=================
+ * 文案与 server v1.2 实现一致：服务端处理（非纯浏览器）、PDF 原文不落盘、解析文本任务终态清理、
+ * 解析失败原文短期留存支持重试解析、Key AES-256-GCM 加密托管、项目软删除 30 天。 */
+const DOCS={
+ privacy:{t:"隐私声明",h:`
+  <p style="color:var(--txt2);font-size:13px"><b>文献由服务端处理：PDF 原文不落盘，解析文本仅暂存以完成任务。</b></p>
+  <p style="color:var(--txt2);font-size:13px;margin-top:8px">1. 上传的 PDF 在服务端内存中解析，原始文件从不写入服务器磁盘；解析出的文本仅暂存于数据库（供任务断点续跑），任务结束（完成/失败/终止）时立即清除——数据库只保留题录与分析结果。</p>
+  <p style="color:var(--txt2);font-size:13px;margin-top:6px">2. 解析失败的篇目，原文件会短期留存以支持「重试解析」；任务进入终态时按隐私策略统一清理，此后需删除该篇并重新上传。</p>
+  <p style="color:var(--txt2);font-size:13px;margin-top:6px">3. API Key 经 AES-256-GCM 加密存储（密文/向量/标签三段分离，主密钥走服务端环境变量），任何接口不回传明文；可随时掩码查看、更换、删除。</p>
+  <p style="color:var(--txt2);font-size:13px;margin-top:6px">4. 删除项目为软删除（列表不可见，30 天后彻底删除其题录与分析结果）。</p>
+  <p style="color:var(--txt2);font-size:13px;margin-top:6px">5. 分析结果由 AI 生成，仅供研究参考，需人工核实。</p>`},
+ terms:{t:"服务条款（示例）",h:`
+  <p style="color:var(--txt2);font-size:13px">分析结果由 AI 生成，<b>仅供研究参考，需人工核实</b>；每条结论均附证据锚点，可点开核对支撑文献的原文片段。</p>
+  <p style="color:var(--txt2);font-size:13px;margin-top:8px">BYOK 模式：模型调用通过你自己的 API Key 直达你配置的接口，调用费用与合规责任由该 Key 承担；服务端仅做加密托管与转发，不代存费用、不参与分成。</p>
+  <p style="color:var(--txt2);font-size:13px;margin-top:6px">免费版与订阅版的额度规则在配置页明示；额度计次口径以「整批任务成功启动」为准，单篇重试、查看结果不计次。</p>
+  <p style="color:var(--txt2);font-size:13px;margin-top:6px">本页面所有产出（缺口报告/选题清单/主题图谱/追问回答）均固定展示「仅供研究参考，需人工核实」提示。</p>`},
+ byok:{t:"帮助与指引",h:`
+  <p style="color:var(--txt2);font-size:13px"><b>如何申请 API Key（以 DeepSeek 为例）</b><br>① 打开 platform.deepseek.com 并注册/登录；② 左侧「API Keys」→「创建 API Key」；③ 复制 sk- 开头的完整密钥（仅显示一次）。</p>
+  <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>填入与测试</b><br>在「模型配置」页粘贴 Key → 点「保存」→ <b>务必点「测试连接」</b>确认可用后再启动分析（测试连接区分：鉴权失败/地址错误/限流/网络超时，并返回可用模型列表）。</p>
+  <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>接口地址怎么填</b><br>DeepSeek：https://api.deepseek.com/v1 ｜ OpenAI：https://api.openai.com/v1 ｜ 自定义中转请填写到 /v1 一级（误填完整端点系统会自动剥掉）。</p>
+  <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>解析失败怎么办</b><br>清单中状态为「已降级」的 PDF 全文篇可点「重试解析」（适合超时/服务波动）；确为扫描件/加密的篇目请手动粘贴标题与摘要兜底。注意：任务结束后原文件按隐私策略清理，届时需删除该篇重新上传。</p>
+  <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>token 熔断</b><br>启动分析时给出 token 用量粗估；实际消耗达到预估 ×1.5 时任务自动暂停，由你确认继续（熔断线放宽一档）或终止并保留已产出部分。</p>`}
+};
+function showDoc(kind){const d=DOCS[kind];if(!d)return;
+ $("docBody").innerHTML=`<h3>${d.t}</h3>${d.h}`;openModal("docModal")}
 function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
 function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
 function nowTime(){return new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})}
@@ -911,20 +939,39 @@ async function refreshPapers(){if(!CURRENT)return;
  try{const d=await api("/api/projects/"+CURRENT.id);CURRENT.papers=d.papers||[];renderLit()}catch(e){toast(e.message)}}
 function renderLit(){if(!CURRENT)return;
  $("cnt").textContent=CURRENT.papers.length+" / 50 篇";
- $("tbody").innerHTML=CURRENT.papers.map((r,i)=>`<tr class="main-row">
+ $("tbody").innerHTML=CURRENT.papers.map((r,i)=>{
+  /* v1.4：降级的 PDF 全文行提供「重试解析」入口（解析失败原文已留存时可用；任务终态清理后由服务端 410 引导重新上传） */
+  const retryBtn=(r.status==="已降级"&&r.source_type==="PDF 全文")
+   ?`<button class="row-retry" id="reparseBtn${i}" onclick="reparseRow(${i})">重试解析</button>`:"";
+  return `<tr class="main-row">
   <td style="color:var(--txt3)">${i+1}</td>
   <td><div class="t-title" onclick="toggleDetail(${i})" title="点击查看完整信息">${esc(r.title)}</div></td>
   <td><span class="src">${esc(r.source_type)}</span></td><td>${esc(r.lang)}</td><td>${esc(r.size)}</td>
   <td><span class="badge ${r.status==="已降级"?"bg-fail":"bg-done"}"><i></i>${esc(r.status)}</span></td>
-  <td><button class="row-del" title="移除" onclick="delRow(${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></td></tr>
+  <td style="white-space:nowrap">${retryBtn}<button class="row-del" title="移除" onclick="delRow(${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></td></tr>
   <tr class="detail-row hidden" id="dr${i}"><td colspan="7"><div class="detail-grid">
    <span>完整标题：<b>${esc(r.title)}</b></span><span>来源类型：<b>${esc(r.source_type)}</b></span><span>语种：<b>${esc(r.lang)}</b></span><span>大小：<b>${esc(r.size)}</b></span>
    <span style="max-width:420px">摘要：<b>${r.abstract?esc(r.abstract.slice(0,80))+(r.abstract.length>80?"…":""):"（无，分析时将降级为题录卡）"}</b></span>
-   <span>正文文本：<b>${r.has_text?"已由服务端解析暂存（任务终态后清除）":"无（降级为题录模式）"}</b></span></div></td></tr>`).join("")}
+   <span>正文文本：<b>${r.has_text?(r.status==="已降级"?"解析失败但原文已留存：可点「重试解析」；任务终态后按隐私策略清理":"已由服务端解析暂存（任务终态后清除）"):"无（降级为题录模式）"}</b></span></div></td></tr>`}).join("")}
 function toggleDetail(i){$("dr"+i).classList.toggle("hidden")}
 async function delRow(i){const pp=CURRENT&&CURRENT.papers[i];if(!pp)return;
  try{await api("/api/projects/"+CURRENT.id+"/papers/"+pp.id,{method:"DELETE"});
   await refreshPapers();toast("已移除 1 篇文献")}catch(e){toast(e.message)}}
+/* v1.4：降级篇重试解析——成功：行刷新为已解析；失败：toast 服务端原因
+ *（410=原文已按隐私策略清理，服务端消息自带「请重新上传」指引；422=真扫描件建议手动粘贴摘要） */
+async function reparseRow(i){
+ const pp=CURRENT&&CURRENT.papers[i];if(!pp||pp.reparseBusy)return;
+ pp.reparseBusy=true;
+ const btn=$("reparseBtn"+i);
+ if(btn){btn.disabled=true;btn.textContent="重新解析中…"}
+ try{
+  const r=await api("/api/projects/"+CURRENT.id+"/papers/"+pp.id+"/reparse",{method:"POST",retry:0});
+  await refreshPapers();
+  toast(r.note||"重新解析成功",3000);
+ }catch(e){
+  toast(e.message||"重试解析失败，请稍后再试");
+  const b=$("reparseBtn"+i);if(b){b.disabled=false;b.textContent="重试解析"}
+ }finally{pp.reparseBusy=false}}
 function askClear(){if(!CURRENT||!CURRENT.papers.length){toast("清单已为空");return}
  $("clearMsg").textContent="将从「"+CURRENT.name+"」删除全部 "+CURRENT.papers.length+" 篇文献（服务端即时删除），不可撤销。";
  openModal("clearModal")}
@@ -950,7 +997,8 @@ function uploadOne(file){return new Promise(resolve=>{
  xhr.onerror=()=>resolve({ok:false,net:true,msg:"网络错误（上传失败）"});
  xhr.ontimeout=()=>resolve({ok:false,net:true,msg:"上传超时"});
  xhr.send(fd)})}
-/* 上传入口：本地预校验（扩展名/大小/上限）→ 逐篇上传（网络错误自动重试 ×10，冷启动友好）→ 完成后刷新清单 */
+/* 上传入口：本地预校验（扩展名/大小/上限）→ 逐篇上传（v1.4：网络错误/非 4xx 服务端错误自动重试 ×2，
+ * 间隔 3s；4xx 属确定性失败立即返回）→ 仍失败该篇不添加并明确提示 → 完成后刷新清单 */
 async function handleFiles(fs){if(!CURRENT)return;
  const files=[...fs];
  if(!files.length)return;
@@ -965,11 +1013,14 @@ async function handleFiles(fs){if(!CURRENT)return;
   let r=null;
   for(let attempt=0;;attempt++){
    r=await uploadOne(f);
-   if(r.ok||!r.net||attempt>=10)break;
+   /* v1.4：网络层错误（onerror/超时）与非 4xx 服务端错误（5xx，含冷启动）可重试；4xx 立即失败 */
+   const retryable=r.net||(r.status&&r.status>=500);
+   if(r.ok||!retryable||attempt>=2)break;
    wakeNote();await sleep(3000);
   }
   if(r.ok){ok++;if(r.paper&&r.paper.degraded){degraded++;toast(r.paper.note||"该篇解析失败，已降级为题录模式入库")}
-  }else{failed++;toast(r.msg)}
+  }else if(r.net){failed++;toast("上传失败：网络异常，请重试")}
+  else{failed++;toast(r.msg)}
  }
  box.classList.add("hidden");
  await refreshPapers();
