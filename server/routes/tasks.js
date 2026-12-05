@@ -19,7 +19,7 @@ const { requireAuth } = require("./auth");
  * 首次轮询即 ReferenceError → 管线 catch → 任务 failed）。sleep 由 routes/llm.js 导出，此处补入解构。 */
 const { LLMError, arrOfStr, strList, normalizeBase, validateKeyFormat, estTokens, callJSON, isMock, sleep } = require("./llm");
 const { decryptStored } = require("./keys");
-const { assertProject } = require("./projects");
+const { assertProject, isRawPdfRef } = require("./projects");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -44,6 +44,13 @@ router.post("/start", async (req, res, next) => {
     req.params.id = projectId;
     const proj = await assertProject(req, res); if (!proj) return;
 
+    /* v1.3 评审账号：锁定优先于一切 Key 路径——locked 账号无论 BYOK 还是平台 Key 一律 403 */
+    const ur = await q("SELECT is_review, locked, free_quota FROM users WHERE id = $1", [req.user.id]);
+    const urow = ur.rows[0] || {};
+    const isReview = !!urow.is_review;
+    if (urow.locked)
+      return res.status(403).json({ error: "免费次数已用完，请联系提供者" });
+
     const active = await q(`SELECT id FROM tasks WHERE project_id = $1 AND status IN ${ACTIVE_STATUSES}`, [projectId]);
     if (active.rows.length)
       return res.status(409).json({ error: "该项目已有进行中的分析任务（同一项目同时仅允许一个活跃任务）" });
@@ -52,13 +59,23 @@ router.post("/start", async (req, res, next) => {
       "SELECT id, title, source_type, lang, size, status, abstract, file_ref FROM papers WHERE project_id = $1 ORDER BY id", [projectId]);
     if (!papers.rows.length) return res.status(400).json({ error: "请先添加文献" });
 
-    /* Key 校验：服务端解密校验，明文仅驻留内存协程（mock 模式同样执行，绝不绕过） */
-    const keyRow = await q("SELECT key_enc, iv, tag, config FROM api_keys WHERE user_id = $1", [req.user.id]);
-    const plain = keyRow.rows.length ? decryptStored(keyRow.rows[0]) : "";
-    const fmtErr = validateKeyFormat(plain);
-    if (fmtErr) return res.status(400).json({ error: fmtErr });
+    /* Key 校验（v1.3 分支）：评审账号用平台 Key（PLATFORM_KEY 环境变量，绝不入代码/回传），
+     * 不要求 BYOK Key；未配置 PLATFORM_KEY → 500 明确报错不静默。
+     * 普通账号维持 BYOK：服务端解密校验，明文仅驻留内存协程（mock 同样校验，绝不绕过）。 */
+    let stBase = null, stModel = null;
+    if (isReview) {
+      if (!process.env.PLATFORM_KEY)
+        return res.status(500).json({ error: "平台 Key 未配置，请联系提供者" });
+    } else {
+      const keyRow = await q("SELECT key_enc, iv, tag, config FROM api_keys WHERE user_id = $1", [req.user.id]);
+      const plain = keyRow.rows.length ? decryptStored(keyRow.rows[0]) : "";
+      const fmtErr = validateKeyFormat(plain);
+      if (fmtErr) return res.status(400).json({ error: fmtErr });
+      const cfg0 = (keyRow.rows[0] && keyRow.rows[0].config) || {};
+      stBase = cfg0.base; stModel = cfg0.model;
+    }
 
-    const cfg = (keyRow.rows[0] && keyRow.rows[0].config) || {};
+    const cfg = stBase !== null || stModel !== null ? { base: stBase, model: stModel } : {};
     const base = normalizeBase(req.body.base || cfg.base || "https://api.deepseek.com/v1");
     const model = String(req.body.model || cfg.model || "deepseek-chat").trim();
     const lang = req.body.lang === "英文" ? "英文" : "中文";
@@ -76,6 +93,7 @@ router.post("/start", async (req, res, next) => {
     /* 任务内存态 st：与数据库 progress_json 一一对应，逐阶段/逐篇落库 */
     const st = {
       base, model, lang, step_mode: stepMode,
+      is_review: isReview, /* v1.3：评审账号管线用 PLATFORM_KEY（runPipeline 据此分支），随进度持久化、重启恢复仍生效 */
       phase: "extract",
       estimate, breakerLimit: Math.round(estimate * 1.5),
       usage: { calls: 0, prompt: 0, completion: 0, total: 0 },
@@ -83,10 +101,11 @@ router.post("/start", async (req, res, next) => {
       filteredGaps: 0, filteredGapTitles: [],
       stageDone: {}, c1: false, c2: false, breakerInfo: null,
     };
-    /* 逐篇初始状态：PDF 无正文（上传时解析失败，或上一任务终态后文本已清除）直接按降级题录卡入场；其余排队 */
+    /* 逐篇初始状态：PDF 无可用正文（上传解析失败留存原文 pdfraw:/无 file_ref）按降级题录卡入场；其余排队。
+     * v1.1：留存原文的降级篇在任务里仍按题录参与分析，用户可在清单「重试解析」后再发起新分析 */
     for (const pp of papers.rows) {
-      if (pp.source_type === "PDF 全文" && !pp.file_ref) {
-        st.papers[pp.id] = { status: "degraded", degraded: true, note: "PDF 原文文本不可用（上传时解析失败，或上一任务终态后文本已清除），按题录参与分析" };
+      if (pp.source_type === "PDF 全文" && (!pp.file_ref || isRawPdfRef(pp.file_ref))) {
+        st.papers[pp.id] = { status: "degraded", degraded: true, note: isRawPdfRef(pp.file_ref) ? "解析失败（原文已留存，可在清单重试解析），按题录参与分析" : "PDF 原文文本不可用（原文已按隐私策略清理），按题录参与分析" };
         st.cards[pp.id] = { title: pp.title, degraded: true, abstract: pp.abstract || "", note: "原文缺失，仅以题录+摘要参与后续分析" };
         await q("UPDATE papers SET status = '已降级' WHERE id = $1", [pp.id]);
       } else {
@@ -99,8 +118,21 @@ router.post("/start", async (req, res, next) => {
        VALUES ($1, 'queued', 'queued', $2, now()) RETURNING id`,
       [projectId, JSON.stringify(st)]);
     const taskId = ins.rows[0].id;
-    /* 重置上一轮的逐篇状态展示（新任务从排队开始） */
-    await q(`UPDATE papers SET status = '已接收' WHERE project_id = $1 AND status IN ('已抽取','已降级') AND file_ref IS NOT NULL`, [projectId]);
+
+    /* v1.3 评审账号额度：任务启动成功即扣 1 次；扣至 ≤0 置 locked（原子更新，SET 表达式读旧值，
+     * locked=(free_quota-1<=0) 等价于「扣减后 ≤0 即锁定」）。失败任务不扣（未走到此处）。 */
+    let remainQuota = null, nowLocked = false;
+    if (isReview) {
+      const dq = await q(
+        `UPDATE users SET free_quota = free_quota - 1, locked = (free_quota - 1 <= 0)
+          WHERE id = $1 AND locked = false RETURNING free_quota, locked`,
+        [req.user.id]);
+      if (dq.rows.length) { remainQuota = dq.rows[0].free_quota; nowLocked = dq.rows[0].locked; }
+    }
+    /* 重置上一轮的逐篇状态展示（新任务从排队开始）。
+     * v1.1：排除留存原文（pdfraw:）的降级篇——它们虽 file_ref 非空但仍是降级态，
+     * 不能被本句翻回「已接收」（否则清单状态与 progress_json 不一致） */
+    await q(`UPDATE papers SET status = '已接收' WHERE project_id = $1 AND status IN ('已抽取','已降级') AND file_ref IS NOT NULL AND file_ref NOT LIKE 'pdfraw:%'`, [projectId]);
 
     /* 服务端异步执行：HTTP 响应立即返回，管线在后台照跑（浏览器可关闭） */
     runPipeline(taskId).catch(e => console.error("[pipeline] 启动异常 task", taskId, e && e.message));
@@ -108,6 +140,7 @@ router.post("/start", async (req, res, next) => {
       task_id: taskId, status: "queued",
       estimate, breaker_limit: st.breakerLimit,
       papers: n, mock: isMock(),
+      free_quota: remainQuota, locked: nowLocked, /* v1.3：评审账号扣减后余量（普通账号为 null） */
     });
   } catch (e) { next(e); }
 });
@@ -287,13 +320,25 @@ async function runPipeline(taskId) {
      * 恢复分支由 confirm 触发（用户确认动作），阶段已完成而标记未落的一律视为已确认。 */
     if (st.stageDone.extract && !st.c1) st.c1 = true;
     if (st.stageDone.cluster && !st.c2) st.c2 = true;
-    /* 明文 Key 仅驻留本协程内存（与前端 SESSION_KEYS 语义一致），不落库、不回传 */
-    const keyRow = await q("SELECT key_enc, iv, tag FROM api_keys WHERE user_id = $1", [task.user_id]);
-    task.keyPlain = keyRow.rows.length ? decryptStored(keyRow.rows[0]) : "";
-    if (!task.keyPlain) {
-      task.error = "Key 已失效（已删除或无法解密），请回配置页重新填写后再发起分析";
-      await saveTask(task, "failed");
-      return;
+    /* 明文 Key 仅驻留本协程内存（与前端 SESSION_KEYS 语义一致），不落库、不回传。
+     * v1.3 分支：评审账号（st.is_review，随 progress_json 持久化、重启恢复仍生效）
+     * 用平台 Key（PLATFORM_KEY 环境变量）跑，不计入/不依赖 BYOK；未配置 → 明确失败不静默。
+     * locked 只在 start 拦截——已有暂停任务的恢复路径不扣额度，评审账号恢复仍走平台 Key。 */
+    if (st.is_review) {
+      task.keyPlain = process.env.PLATFORM_KEY || "";
+      if (!task.keyPlain) {
+        task.error = "平台 Key 未配置，请联系提供者";
+        await saveTask(task, "failed");
+        return;
+      }
+    } else {
+      const keyRow = await q("SELECT key_enc, iv, tag FROM api_keys WHERE user_id = $1", [task.user_id]);
+      task.keyPlain = keyRow.rows.length ? decryptStored(keyRow.rows[0]) : "";
+      if (!task.keyPlain) {
+        task.error = "Key 已失效（已删除或无法解密），请回配置页重新填写后再发起分析";
+        await saveTask(task, "failed");
+        return;
+      }
     }
     try {
       if (!st.stageDone.extract) {
@@ -420,11 +465,11 @@ async function stageExtract(task, st) {
     if (pp.source_type !== "PDF 全文") continue;
     const run = st.papers[pp.id];
     if (run && (run.status === "done" || run.status === "degraded")) continue; /* 续跑/熔断恢复不重跑 */
-    if (pp.file_ref) {
+    if (pp.file_ref && !isRawPdfRef(pp.file_ref)) {
       run.status = "parse"; run.note = "正文已就绪（上传时解析，原文缓冲已丢弃）";
     } else {
       run.status = "degraded"; run.degraded = true;
-      run.note = run.note || "原文缺失（解析失败/已失效），按题录参与分析";
+      run.note = run.note || (isRawPdfRef(pp.file_ref) ? "解析失败（原文已留存，可在清单重试解析），按题录参与分析" : "原文缺失（解析失败/已失效），按题录参与分析");
       if (!st.cards[pp.id]) st.cards[pp.id] = { title: pp.title, degraded: true, abstract: pp.abstract || "", note: run.note };
       await syncPaper(pp, "已降级");
       await saveTask(task);
@@ -436,7 +481,8 @@ async function stageExtract(task, st) {
     const run = st.papers[pp.id];
     if (run && (run.status === "done" || run.status === "degraded")) return; /* 续跑跳过已完成篇 */
     const abs = pp.abstract || "";
-    const fullText = (pp.source_type === "PDF 全文" && pp.file_ref) ? pp.file_ref : "";
+    /* v1.1：留存原文（pdfraw:）不是可用文本——按无正文处理（降级），不误当正文入提示词 */
+    const fullText = (pp.source_type === "PDF 全文" && pp.file_ref && !isRawPdfRef(pp.file_ref)) ? pp.file_ref : "";
     /* 超长正文截取 ≤16000 字符入提示词并标注节选（服务端规则；前端 MVP 为 4000 字符） */
     const truncated = fullText.length > 16000;
     const pdfTxt = truncated ? fullText.slice(0, 16000) : fullText;

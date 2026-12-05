@@ -56,6 +56,19 @@ async function assertPaper(req, res) {
 /* 语种推断（迁移自前端 guessLang）：含 CJK 即判中文 */
 function guessLang(t) { return /[一-龥]/.test(t) ? "中文" : "英文"; }
 
+/* v1.2：multipart 文件名重解码（latin1 → utf8）
+ * 采用条件（缺一不可）：重解码结果非空、含 CJK 字符、且不含 U+FFFD 替换符——
+ * 否则保留原值（ASCII 名重解码往返不变；本身已是正确 UTF-8 的名字重解码只会更乱，故不采用）。
+ * 正向自证样例：「A1_郑世林等_生成式人工智能如何影响中国劳动力薪资.pdf」经 utf8→latin1 误读后，
+ * 再经本函数 latin1→utf8 重解码应完整还原（主会话以 curl 上传中文名 PDF 复测） */
+function fixFilename(name) {
+  try {
+    const fixed = Buffer.from(String(name), "latin1").toString("utf8");
+    if (fixed && /[一-龥]/.test(fixed) && !fixed.includes("�")) return fixed;
+  } catch (e) { /* 解码异常保留原值 */ }
+  return name;
+}
+
 /* ================ 项目 CRUD ================ */
 
 /* 新建项目 */
@@ -182,15 +195,20 @@ router.post("/:id/papers/import", async (req, res, next) => {
 });
 
 /* ① PDF 上传（单篇）：multipart 字段名 file。
- * 内存 Buffer → 校验魔数（%PDF-）→ pdfjs 全文档解析 → 文本暂存 file_ref → Buffer 立即出作用域丢弃。
- * 解析失败/加密/扫描件：不拒收整批，该篇按题录降级入库（与任务书「降级题录」一致）。 */
+ * 内存 Buffer → 校验魔数（%PDF-）→ pdfjs 全文档解析：
+ * 成功 → 提取文本暂存 file_ref；失败（扫描件/超时/损坏）→ 原文以 pdfraw: 前缀暂存 file_ref，
+ * 供用户「重试解析」（v1.1）；任务进入终态时统一按隐私策略清理（tasks.js saveTask 终态分支）。 */
 router.post("/:id/papers/pdf", upload.single("file"), async (req, res, next) => {
   try {
     const proj = await assertProject(req, res); if (!proj) return;
     if (!req.file) return res.status(400).json({ error: "请上传 PDF 文件（multipart 字段名 file）" });
     const buf = req.file.buffer;
-    /* 丢弃缓冲前先取出需要的元数据 */
-    const original = (req.file.originalname || "（未命名）").replace(/\.pdf$/i, "");
+    /* v1.2：multer/busboy 默认按 latin1 解码 multipart filename——浏览器发送的 UTF-8 中文名
+     * （如 A1_郑世林等_….pdf）被按 latin1 解读成乱码，且 guessLang 会据乱码把中文文献误判为英文。
+     * 修复：latin1→utf8 重解码；当且仅当结果含 CJK 且无 U+FFFD 替换符时采用
+     *（英文/ASCII 名重解码往返不变，自动走原值分支，不受影响）。
+     * 注意：修复仅对新增上传生效，已入库的乱码标题需删除该篇后重新上传。 */
+    const original = fixFilename(req.file.originalname || "（未命名）").replace(/\.pdf$/i, "");
     const sizeMB = (req.file.size / 1048576).toFixed(1) + " MB";
     const count = await q("SELECT count(*)::int AS n FROM papers WHERE project_id = $1", [proj.id]);
     if (count.rows[0].n >= PAPER_MAX)
@@ -203,11 +221,13 @@ router.post("/:id/papers/pdf", upload.single("file"), async (req, res, next) => 
     try {
       text = await withTimeout(parsePdfBuffer(buf), 45000, "解析超时");
     } catch (e) {
+      /* v1.1：解析失败的原文以 pdfraw: 前缀暂存 file_ref——支持用户在清单中「重试解析」；
+       * 任务进入终态时随其他 file_ref 一并按隐私策略清理（tasks.js saveTask 终态分支） */
       status = "已降级";
-      note = e.message === "PDF 已加密" ? "PDF 已加密，已降级为题录模式"
-        : e.message === "解析超时" ? "解析超时，已降级为题录模式"
-        : "解析失败：疑似扫描件/加密/格式损坏，已降级为题录模式";
-      text = null;
+      note = e.message === "PDF 已加密" ? "PDF 已加密，已降级为题录模式（重试解析亦无法解开加密）"
+        : e.message === "解析超时" ? "解析超时，已降级为题录模式（可在清单中重试解析）"
+        : "解析失败：疑似扫描件/格式损坏，已降级为题录模式（可在清单中重试解析）";
+      text = "pdfraw:" + buf.toString("base64");
     }
     /* 重复标题跳过（与前端行为一致） */
     const dup = await q("SELECT 1 FROM papers WHERE project_id = $1 AND title = $2", [proj.id, original]);
@@ -266,6 +286,45 @@ router.delete("/:id/papers/:paperId", async (req, res, next) => {
     const paper = await assertPaper(req, res); if (!paper) return;
     await q("DELETE FROM papers WHERE id = $1", [paper.id]);
     res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+/* v1.1 标记：file_ref 是否为「解析失败留存的原文件」（pdfraw: + base64）。
+ * 解析成功的篇 file_ref 存提取文本；两类共用一列，靠前缀区分（提取文本不可能以该前缀开头） */
+function isRawPdfRef(f) { return typeof f === "string" && f.indexOf("pdfraw:") === 0; }
+
+/* v1.1：降级篇「重试解析」POST /api/projects/:id/papers/:paperId/reparse
+ * 三路径：①留存原文 → pdfjs 全文档重解析（45s 超时）→ 成功更新 file_ref=提取文本/abstract（截断入库）/status='已解析'；
+ * ②原文件缺失（任务终态已按隐私策略清理）→ 410 明确指引重新上传；
+ * ③重解析仍失败（真扫描件/损坏）→ 422 明确建议手动粘贴摘要；status 保持 '已降级'，原文留存可再次重试。
+ * 已完成的分析任务不追溯——重解析成功的篇自然参与下一次分析（前端帮助提示说明）。 */
+router.post("/:id/papers/:paperId/reparse", async (req, res, next) => {
+  try {
+    const proj = await assertProject(req, res); if (!proj) return;
+    const paper = await assertPaper(req, res); if (!paper) return;
+    if (paper.source_type !== "PDF 全文")
+      return res.status(400).json({ error: "仅 PDF 全文类文献支持重试解析" });
+    if (paper.status === "已解析")
+      return res.status(409).json({ error: "该文献已解析成功，无需重试" });
+    if (!paper.file_ref)
+      return res.status(410).json({ error: "原文件已按隐私策略清理，请删除该篇后重新上传" });
+    if (!isRawPdfRef(paper.file_ref))
+      return res.status(409).json({ error: "该文献已持有解析文本，无需重试" });
+    let buf;
+    try { buf = Buffer.from(paper.file_ref.slice("pdfraw:".length), "base64"); }
+    catch (e) { return res.status(410).json({ error: "原文件数据异常，请删除该篇后重新上传" }); }
+    /* 与既有解析共用魔数校验/超时/降级路径 */
+    if (buf.length < 5 || buf.toString("latin1", 0, 5) !== "%PDF-")
+      return res.status(422).json({ error: "解析失败：疑似扫描件或损坏，建议手动粘贴摘要" });
+    let text = null;
+    try { text = await withTimeout(parsePdfBuffer(buf), 45000, "解析超时"); }
+    catch (e) {
+      return res.status(422).json({ error: "解析失败：疑似扫描件或损坏，建议手动粘贴摘要" });
+    }
+    const upd = await q(
+      `UPDATE papers SET file_ref = $1, abstract = $2, status = '已解析' WHERE id = $3 RETURNING id, title, status`,
+      [text, text.slice(0, ABS_MAX), paper.id]);
+    res.json({ ...upd.rows[0], note: "重新解析成功：已完成的分析不追溯，该篇将参与下一次分析" });
   } catch (e) { next(e); }
 });
 
@@ -329,4 +388,4 @@ function parseBibtexEntry(block) {
   return fields;
 }
 
-module.exports = { router, assertProject, assertPaper };
+module.exports = { router, assertProject, assertPaper, isRawPdfRef };

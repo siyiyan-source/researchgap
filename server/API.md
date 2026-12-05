@@ -1,6 +1,6 @@
 # ResearchGap v2 服务端 API 契约（server/API.md）
 
-> 版本 v1.0（2026-12-04）。v0.2：db.js 幂等列迁移，修复 tasks.error 缺失导致任务卡死 queued（审计见附录 D）。v0.3：上传校验类错误统一 400；step_mode 严格归一（仅 true/1/"step" 为逐步确认）。v0.7：修复确认点竞态（N2）——闸门先注册后落库 + 500ms 自愈轮询 + confirm 分级响应（详见下方 confirm 契约）。v0.8：补齐 waitGate 所需 sleep 导入。v0.9：熔断 abort 收尾空值防御（task.papers 未装载曾致 500）；continue 置 skipCkpt（恢复后不再重复暂停确认点）；恢复分支补齐 c1/c2 标记。v1.0：ckptGate 补「已确认过」检查（`st["c"+n]` 已置位则直接放行）——修复重启恢复/重入场景确认点①重复暂停、确认次数翻倍致断言全乱的缺陷。前端（07-MVP.html 服务端化改造）以本文档为唯一对接依据。
+> 版本 v1.3（2026-12-05）。v1.3：评审账号免费次数机制——注册可选 `review_code`（匹配环境变量 REVIEW_CODES）→ is_review 账号用平台 Key（PLATFORM_KEY，绝不入代码/不回传）免 BYOK 跑 REVIEW_QUOTA（默认 3）次；启动成功扣 1 次、扣至 ≤0 锁定（locked，403 彻底锁定优先于一切 Key 路径）。v1.2：multipart 文件名乱码修复（fixFilename，仅对新增生效）。v1.1：降级篇「重试解析」（POST reparse，pdfraw 留存机制）。v1.0：ckptGate 已确认检查。v0.2–v0.9 历史变更见快照链与记录（幂等列迁移/400 归一/确认点竞态 N2/sleep 导入/abort 空值防御/skipCkpt/恢复分支标记补齐）。前端以本文档为唯一对接依据。
 > Base URL：`https://<render-service>.onrender.com`；本地 `http://localhost:3000`。
 > 除 `/api/health` 外，所有接口需带请求头 `Authorization: Bearer <token>`（登录获得）。
 
@@ -15,20 +15,21 @@
 ## 1. 认证（/api/auth）
 
 ### POST /api/auth/register
-请求 `{ "email": "a@b.com", "password": "至少8位" }`
-响应 201 `{ "user": {"id":1,"email":"a@b.com"}, "token": "...", "expires_at": "ISO时间" }`
-错误：400 邮箱无效/密码不足 8 位；409 邮箱已注册。
-注：邮箱验证码注册（60 秒重发/10 分钟有效）需自有域名 + SMTP，为后续增强，注册入口届时替换，登录不变。
+请求 `{ "email": "a@b.com", "password": "至少8位", "review_code"?: "评审注册码（选填）" }`
+响应 201 `{ "user": {"id","email","is_review","locked","free_quota"}, "token", "expires_at" }`
+错误：400 邮箱无效/密码不足 8 位/**注册码无效**（REVIEW_CODES 已配置而提供的码不匹配）；409 邮箱已注册。
+- review_code 规则（v1.3）：匹配 REVIEW_CODES（环境变量，逗号分隔）之一 → `is_review=true, free_quota=REVIEW_QUOTA（默认 3）`；
+  REVIEW_CODES 未配置 → 机制关闭，注册码被忽略按普通注册；已配置而码不匹配 → 400（不静默）。
 
 ### POST /api/auth/login
-请求 `{ "email", "password" }` → 响应 `{ "user", "token", "expires_at" }`（会话 7 天有效）
+请求 `{ "email", "password" }` → 响应 `{ "user": {"id","email","is_review","locked","free_quota"}, "token", "expires_at" }`（会话 7 天有效）
 错误：401 邮箱或密码错误（不区分二者，防枚举）。
 
 ### POST /api/auth/logout
 删除当前会话 → `{ "ok": true }`
 
 ### GET /api/auth/me
-`{ "user": {"id","email"} }`（前端重开页面恢复登录态用）
+`{ "user": {"id","email","is_review","locked","free_quota"} }`（前端恢复登录态 + 顶栏额度提示条用）
 
 ---
 
@@ -111,6 +112,16 @@ Key 以 AES-256-GCM 加密存 `api_keys(key_enc/iv/tag)`，主密钥为环境变
 ### DELETE /api/projects/:id/papers/:paperId
 `{ "ok": true }`
 
+### POST /api/projects/:id/papers/:paperId/reparse —— 降级篇重试解析（v1.1）
+- 前置：归属校验；仅 `source_type="PDF 全文"` 的降级篇可用。
+- 解析失败的 PDF 原文以 `pdfraw:` 前缀留存于 file_ref（上传时即留存）；任务进入终态时随全部 file_ref 统一清理（隐私策略）。
+- 响应：
+  - 200 `{ "id","title","status":"已解析","note":"重新解析成功：已完成的分析不追溯，该篇将参与下一次分析" }`（file_ref 换为提取文本、abstract=提取文本截断 ≤5000 字符入库）；
+  - 410 `{ "error": "原文件已按隐私策略清理，请删除该篇后重新上传" }`（任务终态已清理）；
+  - 422 `{ "error": "解析失败：疑似扫描件或损坏，建议手动粘贴摘要" }`（真扫描件/损坏；原文留存可再次重试）；
+  - 400 非 PDF 全文类；409 已解析成功/已持有解析文本。
+- 与既有解析共用魔数校验/45s 超时/降级路径；已完成任务不追溯（帮助提示：重解析成功的篇自然参与下一次分析）。
+
 ---
 
 ## 6. DOI 双源查询
@@ -127,11 +138,14 @@ Key 以 AES-256-GCM 加密存 `api_keys(key_enc/iv/tag)`，主密钥为环境变
 请求 `{ "project_id", "base"?, "model"?, "lang"?: "中文"|"英文", "step_mode"?: false }`
 - `step_mode` 归一规则（v0.3）：`true` / `1` / `"step"` = 逐步确认模式（两个确认点暂停等待 POST /confirm）；`false` / `"auto"` / 省略 = 自动模式（确认点自动通过，任务一路跑完）；
 - base/model/lang 省略时取 api_keys.config，再省略取默认 DeepSeek。
-校验顺序：项目归属 → 无活跃任务（单项目仅 1 个，409）→ 已有文献（400）→ Key 已保存且可解密、格式正确（400；**mock 模式同样校验，绝不绕过**）。
-响应 201 `{ "task_id", "status": "queued", "estimate", "breaker_limit", "papers", "mock" }`
-- `estimate = 文献数×2500+8000`；`breaker_limit = estimate×1.5`（熔断线）。
+校验顺序（v1.3）：项目归属 → **locked 账号 403**（评审额度用尽，优先于一切 Key 路径）→ 无活跃任务（409）→ 已有文献（400）→ Key 检查：
+- **评审账号（is_review）**：用平台 Key（环境变量 PLATFORM_KEY）跑，不要求 BYOK；PLATFORM_KEY 未配置 → **500** {"error":"平台 Key 未配置，请联系提供者"}（不静默）；
+- **普通账号**：BYOK Key 已保存且可解密、格式正确（400；mock 同样校验，绝不绕过）。
+响应 201 `{ "task_id", "status": "queued", "estimate", "breaker_limit", "papers", "mock", "free_quota", "locked" }`
+- `estimate = 文献数×2500+8000`；`breaker_limit = estimate×1.5`（熔断线）；
+- `free_quota/locked`：评审账号扣减后的余量与锁定态（普通账号为 null/false）——**启动成功即扣 1 次，扣至 ≤0 置 locked=true**；
 - 服务端异步执行四段管线，HTTP 立即返回；浏览器关闭任务照跑，任一阶段/逐篇完成即落库。
-- 计次（PRD §6.4 每自然月 5 次）属 P1-1，本版未实现，入口已预留。
+- 管线 Key 选择：is_review 任务全程用 PLATFORM_KEY；普通任务全程用 BYOK 解密 Key（两者不互通，见附录 B-9）。
 
 ### GET /api/tasks/:id/status —— 进度轮询（建议 ≤5 秒间隔，NF2）
 响应 `{ "task_id","project_id","status","stage","error","started_at","finished_at",
@@ -210,6 +224,7 @@ Key 以 AES-256-GCM 加密存 `api_keys(key_enc/iv/tag)`，主密钥为环境变
 6. **免费额度计次未实现**（P1-1/F10 本批不含）：start 入口已留接入点注释。
 7. **熔断 continue 后不再重复暂停确认点**（v0.9/I26）：step 模式下若熔断打断在确认点之前的阶段（如抽取段），continue 恢复时置 `skipCkpt`，余程各确认点自动通过——恢复即视为用户已确认继续；否则任务会立即重回 paused_ck 等确认点①，与「continue 后跑完」的契约预期冲突。前端 MVP 在该场景会再次弹出确认点①，属有意偏差。
 8. **BibTeX/DOI 解析位置**：与前端一致为本地字段级解析（不经外部 API）；DOI 元数据补全由前端主动调用 /api/lookup 后经 POST /papers 重建题录。
+9. **评审账号（v1.3）边界**：①Key 路径不互通——review 任务全程用 PLATFORM_KEY，普通任务全程用 BYOK，互不混用；②locked 只在 start 拦截（403），已有暂停任务的 confirm/breaker-continue 恢复不扣额度、review 账号恢复仍走平台 Key（可恢复既有任务但无法发起新任务）；③锁定彻底——locked 后自填 BYOK Key 也不能启动（locked 优先于一切 Key 路径，按用户「彻底锁定」要求）；④额度只在启动成功时扣（管线失败/终止不扣不返还，鼓励重试）；⑤REVIEW_CODES 未配置时机制整体关闭，注册流程与普通账号完全一致。
 
 ## 附录 C：环境变量
 
@@ -217,6 +232,9 @@ Key 以 AES-256-GCM 加密存 `api_keys(key_enc/iv/tag)`，主密钥为环境变
 | --- | --- | --- |
 | DATABASE_URL | 是 | PostgreSQL 连接串（本地或 Neon）；含 neon/sslmode 自动启用 SSL |
 | MASTER_KEY | 是 | API Key 加密主密钥（任意高熵随机串，服务端 SHA-256 派生 32 字节） |
+| PLATFORM_KEY | 否 | 评审账号专用平台 Key（如 DeepSeek Key）——绝不入代码/仓库/任何接口回传；未配置时评审账号 start 返回 500、管线失败并明确报错 |
+| REVIEW_CODES | 否 | 逗号分隔的评审注册码列表；未配置则评审机制关闭（review_code 被忽略按普通注册） |
+| REVIEW_QUOTA | 否 | 评审账号免费次数（默认 3；启动成功扣 1，扣至 ≤0 锁定） |
 | CORS_ORIGIN | 否 | 逗号分隔的允许来源，支持 `https://*.example.com` 通配；默认含 localhost 与 `https://*.github.io` |
 | MOCK | 否 | `1` 时管线/代理走内置剧本（供 Test 自动化）；Key 校验不豁免 |
 | PORT | 否 | 监听端口，Render 自动注入；默认 3000 |

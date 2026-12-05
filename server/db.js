@@ -31,7 +31,12 @@ async function initSchema() {
     id            SERIAL PRIMARY KEY,
     email         TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    /* v1.3 评审账号机制：凭注册码注册 → is_review=true、free_quota=REVIEW_QUOTA（默认 3）；
+     * 任务启动成功扣 1 次，扣至 ≤0 置 locked=true（彻底锁定，普通账号恒为 false） */
+    is_review     BOOLEAN NOT NULL DEFAULT false,
+    free_quota    INTEGER,
+    locked        BOOLEAN NOT NULL DEFAULT false
   )`);
 
   await q(`CREATE TABLE IF NOT EXISTS sessions (
@@ -95,6 +100,10 @@ async function initSchema() {
   await q(`ALTER TABLE papers ADD COLUMN IF NOT EXISTS file_ref TEXT`);
   await q(`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS config JSONB DEFAULT '{}'`);
   await q(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS error TEXT`);
+  /* v1.3 评审账号列（旧库幂等补齐） */
+  await q(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_review BOOLEAN NOT NULL DEFAULT false`);
+  await q(`ALTER TABLE users ADD COLUMN IF NOT EXISTS free_quota INTEGER`);
+  await q(`ALTER TABLE users ADD COLUMN IF NOT EXISTS locked BOOLEAN NOT NULL DEFAULT false`);
 }
 
 module.exports = { pool, q, initSchema };
