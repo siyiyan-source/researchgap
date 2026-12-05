@@ -10,7 +10,7 @@
      分析管线 → /api/tasks/*（服务端异步执行，前端 600ms 轮询断点续跑状态）；
      Key → /api/keys 服务端加密托管（前端永不明文保存 Key）；DOI → /api/lookup 双源预览；
      移除：浏览器内本地管线（callLLM/callJSON/四段管线）、mock 剧本、PDF_TEXTS/PDF_FILES、
-     游客快速体验、模拟支付；新增：顶栏用户菜单、「查看演示数据」只读入口、服务冷启动自动重试。
+     游客快速体验、模拟支付、演示数据入口（用户裁决：正式版仅真实模式）；新增：顶栏用户菜单、服务冷启动自动重试。
      部署：默认同源调用 /api/*；跨域部署在 URL 加 ?api=https://<render-service>.onrender.com，
      或在本文件加载前定义 window.RG_API_BASE。本地双击打开默认连 http://localhost:3000。 -->
 <style>
@@ -355,7 +355,6 @@ body:not(.panel-open) .ep-fab{display:inline-flex}
     <label>密码</label><input id="password" type="password" placeholder="至少 8 位">
     <div class="code-hint" id="authHint"></div>
     <button class="btn btn-pri" style="width:100%;justify-content:center" id="authBtn" onclick="doAuth()">登录</button>
-    <div class="auth-guest"><a onclick="openDemo()">查看演示数据（只读示例 · 非真实分析 · 无需登录）</a></div>
     <div class="auth-legal">登录即表示同意 <a onclick="showDoc('privacy')">隐私声明</a> 与 <a onclick="showDoc('terms')">服务条款（示例）</a></div>
   </div>
 </div>
@@ -395,7 +394,6 @@ body:not(.panel-open) .ep-fab{display:inline-flex}
         <p>新建一个项目，导入你收集的一批文献（≤50 篇），AI 将帮你找出研究缺口并推导候选选题。</p>
         <button class="btn btn-pri" onclick="openModal('newProjModal')">＋ 新建第一个项目</button>
       </div>
-      <div style="margin-top:28px;text-align:center"><a style="font-size:12px;color:var(--txt3);cursor:pointer" onclick="openDemo()">查看演示数据 · 非真实分析（只读示例）</a></div>
     </div>
 
     <!-- 配置工作区：文献库 → 模型配置 → 启动分析 -->
@@ -551,7 +549,6 @@ body:not(.panel-open) .ep-fab{display:inline-flex}
 
     <!-- 结果页 -->
     <div id="page-results" class="page hidden" style="display:flex;flex-direction:column">
-      <div id="demoBar" class="demo-bar hidden"><b>演示数据 · 非真实分析</b><span>以下内容为内置示例数据集，仅用于预览报告形态与交互，不代表任何真实分析结果，也不写入任何用户项目。</span><button class="btn btn-sec small" onclick="exitDemo()">退出演示</button></div>
       <div class="res-tabs">
         <div class="tab on" id="rt1" onclick="resTab(1)">缺口报告</div>
         <div class="tab" id="rt2" onclick="resTab(2)">候选选题</div>
@@ -634,7 +631,6 @@ let PROJECTS=[];            /* 项目列表（来自 /api/projects） */
 let CURRENT=null;           /* 当前打开的项目 {id,name,papers:[]} */
 let TASK=null;              /* 当前查看的分析任务 {id,pid,...} */
 let RES=null;               /* 当前结果对象（/result 或演示数据） */
-let DEMO=false;             /* 演示模式（只读内置数据集，不调用分析接口） */
 let CFGKEY={has_key:false,masked:null,key_broken:false,config:null};
 let STATUS_CACHE={};        /* 项目卡片用的任务状态缓存（taskId -> status） */
 let RES_CACHE={};           /* 已完成项目的结果缓存（taskId -> result） */
@@ -733,7 +729,7 @@ async function api(path,opts){
   return data;
  }
 }
-function onUnauthorized(){clearSession();stopRunLoop();closeModal();DEMO=false;$("demoBar").classList.add("hidden");showAuth();toast("登录已过期，请重新登录")}
+function onUnauthorized(){clearSession();stopRunLoop();closeModal();showAuth();toast("登录已过期，请重新登录")}
 
 /* ================= 3. 认证 ================= */
 let authM="login";
@@ -762,7 +758,7 @@ async function doAuth(){
 }
 async function logout(){
  try{await api("/api/auth/logout",{method:"POST",retry:0})}catch(e){/* 本地会话照常清除 */}
- clearSession();stopRunLoop();DEMO=false;$("demoBar").classList.add("hidden");RES=null;CURRENT=null;TASK=null;
+ clearSession();stopRunLoop();RES=null;CURRENT=null;TASK=null;
  showAuth();closeModal();toast("已退出登录")}
 /* 顶栏用户菜单：邮箱 + 退出登录 */
 function toggleAvatarMenu(e){e.stopPropagation();document.querySelectorAll(".avatar-menu").forEach(m=>m.remove());
@@ -813,7 +809,7 @@ async function loadProjects(){
  if(!AUTH.token)return;
  try{PROJECTS=await api("/api/projects")}catch(e){if(e.status!==401)toast(e.message);return}
  renderProjects()}
-function goProjects(){DEMO=false;$("demoBar").classList.add("hidden");CURRENT=null;TASK=null;
+function goProjects(){CURRENT=null;TASK=null;
  document.body.classList.remove("panel-open");stopRunLoop();hidePages();
  $("page-projects").classList.remove("hidden");$("sideCur").classList.add("hidden");
  $("crumb").innerHTML="<span>我的研究项目</span>";loadProjects()}
@@ -1333,7 +1329,7 @@ async function retryRun(){if(!CURRENT)return;
  }}
 /* ================= 8. 结果页（GET /api/tasks/:id/result） ================= */
 async function openResults(pid,taskId){
- DEMO=false;$("demoBar").classList.add("hidden");
+ 
  let tid=taskId,name="";
  const pj=PROJECTS.find(x=>x.id===pid);
  if(!tid&&pj)tid=pj.last_task_id;
@@ -1461,7 +1457,7 @@ function renderGapPanel(gi,focusCi){const R=RES,g=R.gaps[gi],p=$("epBody");
   <div class="e-sec">文献引用（支持 + 矛盾来源）</div>
   ${gCards.map(c=>cardBlock(c,false)).join("")}${gContra.map(c=>cardBlock(c,true)).join("")}
   <div class="e-tagline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>以上引用内容均来自本条缺口推导所引用的证据卡；证据句为模型从文献信息中提炼的原文依据。全部支持证据共 ${g.good} 篇，此处展示可匹配的 ${gCards.length} 篇。</div>
-  ${DEMO?'<div class="ask"><div class="ask-t">对这条结论追问</div><p style="color:var(--txt3);font-size:12.5px">演示数据为内置示例，不支持在线追问。</p></div>':`
+  ${`
   <div class="ask"><div class="ask-t">对这条结论追问（回答限定于其支撑文献范围）</div>
    <textarea id="askInput" placeholder="例如：为什么判定这里是研究缺口？">${focusCi!=null?"为什么引用这篇文献？":""}</textarea>
    <button class="btn btn-sec" id="askBtn" onclick="askGap()">提问</button>
@@ -1473,7 +1469,6 @@ function askMessages(gap,question,lang){
  const user=`缺口：${gap.title}\n结论：${gap.conclusion}\n支撑证据：\n${(gap.evidence_titles||[]).map(t=>{const c=RES?matchCard(RES.cards,t):null;return "- 《"+t+"》依据句："+(c&&c.evidence_sentence||(c&&c.abstract)||"(无)")}).join("\n")}\n用户问题：${question}`;
  return[{role:"system",content:sys},{role:"user",content:user}]}
 async function askGap(){
- if(DEMO){toast("演示数据为内置示例，不支持在线追问");return}
  const R=RES,g=R.gaps[resCurGap];
  const btn=$("askBtn"),q=$("askInput").value.trim();
  if(!q){toast("请输入问题");return}
@@ -1585,133 +1580,8 @@ function toggleResPanel(){const w=$("resWork");
  w.classList.toggle("panel-open");w.classList.toggle("panel-closed");
  document.body.classList.toggle("panel-open",w.classList.contains("panel-open"))}
 /* ================= 9. 演示数据（独立只读入口：内置示例数据集，不调用分析接口、不写用户项目） ================= */
-const DEMO_RESULT={
- task_id:0,status:"done",partial:false,
- cards:[
-  {title:"The Role of Knowledge Graphs in Vocational Education Curricula",degraded:false,
-   research_question:"知识图谱如何支持职业教育课程的组织与对齐？",
-   method:"案例研究：在两所职业院校构建课程知识图谱并访谈 12 名教师",
-   key_findings:["课程知识点关联图谱可自动生成课程地图","教师认为图谱有助于课程衔接","研究未评估对学生学习效果的影响"],
-   limitations:["未测量学习成效","样本仅两所院校"],
-   evidence_sentence:"few studies evaluate learner outcomes in vocational settings.（第 4 节）",abstract:"",type:"PDF 全文",lang:"英文"},
-  {title:"基于知识图谱的课程知识点关联研究",degraded:false,
-   research_question:"如何用知识图谱刻画课程知识点的前置后继关系？",
-   method:"算法研究：基于共现统计与规则抽取构建知识点关联网络",
-   key_findings:["知识点关联抽取 F1 达 0.82","生成的关系网络可支撑课程资源推荐","缺少教学场景中的效果验证"],
-   limitations:["缺乏对教学效果的实证检验","构建语料规模有限"],
-   evidence_sentence:"「…缺乏对教学效果的实证检验。」（结论段）",abstract:"",type:"PDF 全文",lang:"中文"},
-  {title:"LLM-assisted Curriculum Design: A Systematic Review",degraded:true,
-   abstract:"本综述系统梳理了 2020–2024 年间 63 篇 LLM 辅助课程设计研究，报告收益显著，但自述未见受控实验支撑。",
-   note:"抽取失败（示例剧本），降级为题录卡",type:"PDF 全文",lang:"英文"},
-  {title:"Large Language Models for Personalized Learning Paths",degraded:false,
-   research_question:"LLM 生成的个性化学习路径效果如何？",
-   method:"系统综述 + 原型系统描述",
-   key_findings:["多数现有研究缺乏受控实验","路径生成在技术上可行","报告的收益多为自评数据"],
-   limitations:["Most studies lack controlled experiments.（讨论节）","各研究异质性高难以汇总"],
-   evidence_sentence:"Most studies lack controlled experiments.（讨论节）",abstract:"",type:"PDF 全文",lang:"英文"},
-  {title:"Prompt Strategies for Educational Chatbots",degraded:false,
-   research_question:"提示词策略对教育问答机器人回答质量的影响？",
-   method:"对照实验：4 种提示策略 × 2 学科，共 480 次问答",
-   key_findings:["结构化提示使答案正确率提升 18%","职业教育场景几乎未被研究","策略效果随学科波动"],
-   limitations:["Few works examine vocational contexts.（相关工作节）","仅覆盖两个学科"],
-   evidence_sentence:"Few works examine vocational contexts.（相关工作节）",abstract:"",type:"PDF 全文",lang:"英文"},
-  {title:"职业教育数字化转型中的学习者画像研究",degraded:false,
-   research_question:"数字化转型背景下如何构建职校学习者画像？",
-   method:"问卷调查 + 平台日志分析（N=1,203）",
-   key_findings:["画像维度：基础/动机/行为三层","画像尚未与教学干预联动","数据孤岛问题突出"],
-   limitations:["缺少画像与教学干预联动的实证","样本集中于单一区域"],
-   evidence_sentence:"「…缺少画像与教学干预联动的实证。」（引言）",abstract:"",type:"粘贴摘要",lang:"中文"}
- ],
- themes:[
-  {name:"知识图谱与课程设计",papers:["The Role of Knowledge Graphs in Vocational Education Curricula","基于知识图谱的课程知识点关联研究"],summary:"围绕知识图谱的课程组织与知识点关联构建，普遍止步于构建层面。"},
-  {name:"LLM 与个性化学习",papers:["LLM-assisted Curriculum Design: A Systematic Review","Large Language Models for Personalized Learning Paths","Prompt Strategies for Educational Chatbots"],summary:"LLM 驱动的路径生成与提示词策略，效果验证以自评与综述为主。"},
-  {name:"职业教育数字化评价",papers:["职业教育数字化转型中的学习者画像研究"],summary:"职教画像与质量评价，方法应用与部署实证不足。"}],
- gaps:[
-  {title:"知识图谱用于职业教育缺少学习效果实证",
-   conclusion:"两篇文献均止步于图谱构建与关系抽取，未报告任何学习效果检验，构成效果验证空白。",
-   evidence_titles:["The Role of Knowledge Graphs in Vocational Education Curricula","基于知识图谱的课程知识点关联研究"],
-   contradiction_titles:[],judgment:"空白",
-   judgment_note:"两篇文献各自独立承认缺少效果实证，交叉印证空白成立。",theme:"综合",good:2,bad:0,weak:false},
-  {title:"LLM 个性化学习路径缺乏受控实验验证",
-   conclusion:"综述与实证类文献一致指出 controlled experiments 缺失，报告的收益多为自评数据。",
-   evidence_titles:["LLM-assisted Curriculum Design: A Systematic Review","Large Language Models for Personalized Learning Paths","Prompt Strategies for Educational Chatbots"],
-   contradiction_titles:[],judgment:"空白",
-   judgment_note:"三篇文献自述证据单薄，无受控实验记录。",theme:"综合",good:3,bad:0,weak:false},
-  {title:"提示词策略在职业教育场景覆盖薄弱",
-   conclusion:"仅 1 篇文献直接研究提示词策略，职业教育语境覆盖薄弱。",
-   evidence_titles:["Prompt Strategies for Educational Chatbots"],
-   contradiction_titles:["Large Language Models for Personalized Learning Paths"],judgment:"薄弱",
-   judgment_note:"支持文献仅 1 篇且存在间接覆盖，证据薄弱，建议谨慎采用。",theme:"综合",good:1,bad:1,weak:true}],
- topics:[
-  {name:"知识图谱驱动的职教课程组织对学习效果的影响研究",based_gap:"知识图谱用于职业教育缺少学习效果实证",
-   rq:"知识图谱驱动的课程组织能否显著提升职业院校学习者的目标达成度？",
-   feasibility:"校本课程与成绩数据可得；需对照实验设计；周期约一学期。",
-   support:[{title:"The Role of Knowledge Graphs in Vocational Education Curricula",evidence_sentence:"few studies evaluate learner outcomes in vocational settings.（第 4 节）"},
-    {title:"基于知识图谱的课程知识点关联研究",evidence_sentence:"「…缺乏对教学效果的实证检验。」（结论段）"}]},
-  {name:"LLM 个性化学习路径在 TVET 中的受控实验评估",based_gap:"LLM 个性化学习路径缺乏受控实验验证",
-   rq:"与传统路径相比，LLM 生成的个性化学习路径对技能达标率的影响有多大？",
-   feasibility:"可复用开源 LLM 与现有平台；实验设计是主要工作量；伦理审查需预留时间。",
-   support:[{title:"LLM-assisted Curriculum Design: A Systematic Review",evidence_sentence:"本综述自述未见受控实验支撑（题录卡摘要）"},
-    {title:"Large Language Models for Personalized Learning Paths",evidence_sentence:"Most studies lack controlled experiments.（讨论节）"}]},
-  {name:"教育数据挖掘方法在职业教育质量评价中的适用性",based_gap:"LLM 个性化学习路径缺乏受控实验验证",
-   rq:"EDM 方法在 TVET 质量评价中的适配性与局限是什么？",
-   feasibility:"文献综述 + 小规模数据验证可行；数据获取依赖合作院校。",
-   support:[{title:"职业教育数字化转型中的学习者画像研究",evidence_sentence:"「…缺少画像与教学干预联动的实证。」（引言）"}]}],
- filtered_gaps:1,filtered_gap_titles:["学习分析与质量评价缺少部署实证（示例）"],
- usage:{calls:12,prompt:20860,completion:3740,total:24600},
- model:"演示模型（内置示例）",base:"https://demo.example.com/v1",lang:"中文",
- estimate:23000,finished_at:"2026-12-03T10:00:00.000Z"
-};
 /* 演示入口：只读打开结果页（内置数据集），页顶常驻「演示数据 · 非真实分析」标注；
  * 不发起任何分析请求、不写任何用户项目；未登录亦可查看 */
-function openDemo(){
- DEMO=true;RES=DEMO_RESULT;CURRENT=null;TASK=null;
- hidePages();$("page-results").classList.remove("hidden");
- $("demoBar").classList.remove("hidden");
- $("crumb").innerHTML='<span>演示数据（只读示例 · 非真实分析）</span>';
- $("sideCur").classList.add("hidden");
- if(window.innerWidth>=1440){$("resWork").classList.add("panel-open");$("resWork").classList.remove("panel-closed")}
- else{$("resWork").classList.remove("panel-open")}
- document.body.classList.toggle("panel-open",$("resWork").classList.contains("panel-open"));
- resTab(1);
- toast("已进入演示模式：内置示例数据，仅用于预览报告形态",4000)}
-function exitDemo(){DEMO=false;$("demoBar").classList.add("hidden");
- if(AUTH.token)goProjects();else showAuth()}
-
-/* ================= 10. 文档（隐私声明 / 指引） ================= */
-function showDoc(kind){
- const docs={
-  privacy:{t:"隐私声明",h:`<p style="color:var(--txt2);font-size:13px"><b>本版本为服务端架构：文献数据与 Key 托管于服务端，分析管线在服务端执行。</b></p>
-   <p style="color:var(--txt2);font-size:13px;margin-top:8px">1. 上传的 PDF 由服务端在内存中解析为纯文本：原文缓冲解析后立即丢弃、不落盘；解析出的文本仅暂存于服务端数据库用于分析与断点续跑，任务进入终态（完成/失败）后立即清除。</p>
-   <p style="color:var(--txt2);font-size:13px;margin-top:6px">2. 文献标题、摘要与解析文本仅在执行你发起的分析任务时，由服务端发送至你所配置的模型接口；API Key 由服务端解密注入，前端任何页面都不保存、不回传明文。</p>
-   <p style="color:var(--txt2);font-size:13px;margin-top:6px">3. API Key 以 AES-256-GCM 加密存储于服务端数据库（主密钥来自服务端环境变量，不与数据同置）；任何接口只返回掩码（如 sk-1****abcd）。可随时查看（掩码）、更换、删除。</p>
-   <p style="color:var(--txt2);font-size:13px;margin-top:6px">4. 项目、文献与分析结果保存于服务端数据库；删除项目为软删除，30 天后彻底删除。</p>
-   <p style="color:var(--txt2);font-size:13px;margin-top:6px">5. 分析结果由 AI 生成，仅供研究参考，需人工核实。</p>`},
-  terms:{t:"服务条款（示例）",h:`<p style="color:var(--txt2);font-size:13px">分析结果由 AI 生成，仅供研究参考，需人工核实。免费额度计次功能即将上线（当前版本不限次）；BYOK 模式下模型调用的费用与合规责任由你的 Key 承担。同一项目同时仅允许一个进行中的分析任务。</p>`},
-  byok:{t:"帮助与指引",h:`<p style="color:var(--txt2);font-size:13px"><b>如何申请 API Key</b><br>以 OpenAI 为例：platform.openai.com → API keys → Create new secret key → 复制 sk- 开头的密钥。DeepSeek（platform.deepseek.com）与 Kimi（platform.moonshot.cn）同理，各自开放平台均可创建。</p>
-   <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>接口地址怎么填</b><br>DeepSeek：https://api.deepseek.com/v1 ｜ OpenAI 官方：https://api.openai.com/v1 ｜ Kimi：https://api.moonshot.cn/v1。自定义中转请填写到 /v1 一级；保存 Key 时请一并保存接口地址与模型名。</p>
-   <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>测试连接失败怎么办</b><br>连接测试由服务端发出探测请求（不再受浏览器 CORS 限制）：鉴权失败（401/403）请检查 Key；地址错误（404）请确认以 /v1 结尾；限流（429）请稍后重试；网络错误说明服务端无法访问该地址。</p>
-   <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>token 熔断</b><br>启动分析时给出 token 用量粗估；实际消耗达到预估 ×1.5 时任务自动暂停，由你确认后继续（熔断线放宽一档）或终止并保留已产出部分。</p>
-   <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>断点续跑</b><br>分析任务在服务端执行：每阶段/每篇完成即落库，关闭浏览器任务照跑；重开页面从进度页恢复。服务重启时进行中任务会标记失败（可重新发起），暂停任务可通过确认点/熔断操作恢复。</p>
-   <p style="color:var(--txt2);font-size:13px;margin-top:10px"><b>DOI 元数据查询</b><br>题录导入页可对 DOI 行调用「查询 DOI 元数据」：服务端依次查询 Semantic Scholar 与 OpenAlex，抓取标题/作者/摘要供预览，确认后入库；双源均失败时建议手动粘贴摘要兜底。</p>`}
- };
- const d=docs[kind];$("docBody").innerHTML=`<h3>${d.t}</h3>${d.h}`;openModal("docModal")}
-
-/* ================= 11. 启动 ================= */
-/* 拖拽上传（与服务端上传入口对接，行为同点击选择文件） */
-const dz=$("dropZone");
-["dragenter","dragover"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("drag");$("dropTitle").textContent="松开以添加到清单"}));
-["dragleave"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("drag");$("dropTitle").textContent="拖拽 PDF 文件到此处，或点击选择文件"}));
-dz.addEventListener("drop",e=>{e.preventDefault();dz.classList.remove("drag");$("dropTitle").textContent="拖拽 PDF 文件到此处，或点击选择文件";handleFiles(e.dataTransfer.files)});
-$("modeBadge").textContent="服务端分析 · Key 加密托管";
-loadSession();
-if(AUTH.token){
- enterApp();
- /* 会话自查：后台校验 token（401 → 回登录页；网络错误不阻塞进入） */
- api("/api/auth/me",{retry:0}).catch(e=>{if(e&&e.status===401)onUnauthorized()});
-}else{
- showAuth();
-}
 </script>
 </body>
 </html>
