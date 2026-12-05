@@ -425,6 +425,14 @@ body:not(.panel-open) .ep-fab{display:inline-flex}
             <input type="file" id="fileInput" accept=".pdf" multiple style="display:none" onchange="handleFiles(this.files)">
           </div>
           <div id="uplBox" class="fgroup hidden" style="margin-top:14px">
+            <!-- v1.6 总进度行（批量视图）：总条=已结束篇数占比（成功/降级入库/失败均计已结束；重试中的篇不计）；
+                 ETA=最近 8 篇滑动平均单篇耗时 × 剩余篇数，首篇结束前显示「计算中…」 -->
+            <div class="row" style="justify-content:space-between">
+              <span id="uplOverallText" style="font-size:12.5px;color:var(--txt2)">已上传 0 / 0 篇 · 累计 0 MB / 0 MB</span>
+              <span id="uplEta" style="font-size:12.5px;color:var(--txt2)">计算中…</span>
+            </div>
+            <div class="progress" style="margin-top:6px"><i id="uplOverallBar" style="width:0%"></i></div>
+            <div style="font-size:11.5px;color:var(--txt3);margin-top:12px">当前文件</div>
             <div class="row" style="justify-content:space-between"><b id="uplName" style="font-size:13px;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b><span id="uplState" style="font-size:12.5px;color:var(--txt2)">上传中…</span></div>
             <div class="progress" style="margin-top:8px"><i id="uplBar" style="width:0%"></i></div>
           </div>
@@ -980,6 +988,7 @@ async function doClear(){if(!CURRENT)return;closeModal();
  for(const pid of ids){try{await api("/api/projects/"+CURRENT.id+"/papers/"+pid,{method:"DELETE",retry:3})}catch(e){}}
  await refreshPapers();toast("清单已清空")}
 /* ---- PDF 上传：FormData → /api/projects/:id/papers/pdf（服务端解析，XHR 上传进度 + 解析等待） ---- */
+let UPL_SEQ=0;/* v1.6 批次代号：防止上一批次的延时收起定时器误收起新批次面板 */
 function uploadOne(file){return new Promise(resolve=>{
  const fd=new FormData();fd.append("file",file,file.name);
  const xhr=new XMLHttpRequest();
@@ -997,19 +1006,44 @@ function uploadOne(file){return new Promise(resolve=>{
  xhr.onerror=()=>resolve({ok:false,net:true,msg:"网络错误（上传失败）"});
  xhr.ontimeout=()=>resolve({ok:false,net:true,msg:"上传超时"});
  xhr.send(fd)})}
-/* 上传入口：本地预校验（扩展名/大小/上限）→ 逐篇上传（v1.4：网络错误/非 4xx 服务端错误自动重试 ×2，
- * 间隔 3s；4xx 属确定性失败立即返回）→ 仍失败该篇不添加并明确提示 → 完成后刷新清单 */
+/* 上传入口（v1.6 批量进度视图）：本地预校验（扩展名/大小/上限，被拒项不计入总进度）
+ * → 逐篇上传（v1.4：网络错误/非 4xx 自动重试 ×2，间隔 3s，重试中的篇不计完成）→ 完成后刷新清单。
+ * 总进度口径：总条=已结束篇数占比（成功/降级入库/失败均计「已结束」）；累计 MB=已结束篇字节和；ETA=最近 8 篇滑动平均耗时 × 剩余篇数 */
 async function handleFiles(fs){if(!CURRENT)return;
  const files=[...fs];
  if(!files.length)return;
- const box=$("uplBox");box.classList.remove("hidden");
- let ok=0,rejPdf=0,rejSize=0,rejRoom=0,failed=0,degraded=0;
+ /* 预校验先行：确定进入上传队列的批次 */
+ const accepted=[];
+ let rejPdf=0,rejSize=0,rejRoom=0;
  for(const f of files){
   const name=(f&&typeof f.name==="string")?f.name:"（未命名文件）";
   if(!/\.pdf$/i.test(name)){rejPdf++;toast("已拒收非 PDF 文件："+name+"（仅支持 .pdf 格式）");continue}
   if(f.size>50*1048576){rejSize++;toast("已拒收超大文件："+name+"（单篇 ≤50MB）");continue}
-  if(CURRENT.papers.length+ok>=50){rejRoom++;continue}
-  $("uplName").textContent=name;$("uplBar").style.width="0%";$("uplState").textContent="上传中…";
+  if(CURRENT.papers.length+accepted.length>=50){rejRoom++;continue}
+  accepted.push(f);
+ }
+ if(!accepted.length){
+  const rej=rejPdf+rejSize+rejRoom;
+  if(rej)toast("未加入 "+rej+" 个文件（非 PDF "+rejPdf+" · 超 50MB "+rejSize+" · 超出 50 篇上限 "+rejRoom+"）");
+  return;
+ }
+ const box=$("uplBox");box.classList.remove("hidden");
+ const seq=++UPL_SEQ;/* 批次代号：完成态延时收起时校验，防止旧批次的定时器收起新批次面板 */
+ const Y=accepted.length,bytesTotal=accepted.reduce((a,f)=>a+(f.size||0),0);
+ let finished=0,bytesDone=0,ok=0,degraded=0,failed=0;
+ const times=[];/* 已结束单篇耗时（ms，含重试与服务端解析等待）；滑动平均取最近 8 篇 */
+ const updOverall=()=>{
+  $("uplOverallText").textContent="已上传 "+finished+" / "+Y+" 篇 · 累计 "+(bytesDone/1048576).toFixed(1)+" MB / "+(bytesTotal/1048576).toFixed(1)+" MB";
+  $("uplOverallBar").style.width=Math.round(finished/Y*100)+"%";
+  if(!times.length){$("uplEta").textContent="计算中…";return}
+  const avg=times.slice(-8).reduce((a,b)=>a+b,0)/Math.min(8,times.length);
+  const remain=avg*(Y-finished);
+  $("uplEta").textContent=remain<60000?"预计剩余不足 1 分钟":"预计剩余约 "+Math.ceil(remain/60000)+" 分钟";
+ };
+ updOverall();
+ for(const f of accepted){
+  $("uplName").textContent=f.name;$("uplBar").style.width="0%";$("uplState").textContent="上传中…";
+  const t0=Date.now();
   let r=null;
   for(let attempt=0;;attempt++){
    r=await uploadOne(f);
@@ -1018,12 +1052,19 @@ async function handleFiles(fs){if(!CURRENT)return;
    if(r.ok||!retryable||attempt>=2)break;
    wakeNote();await sleep(3000);
   }
-  if(r.ok){ok++;if(r.paper&&r.paper.degraded){degraded++;toast(r.paper.note||"该篇解析失败，已降级为题录模式入库")}
-  }else if(r.net){failed++;toast("上传失败：网络异常，请重试")}
+  /* 该篇已结束（成功/降级入库/失败）：计入总进度与耗时样本；重试耗时一并计入该篇耗时 */
+  times.push(Date.now()-t0);finished++;bytesDone+=(f.size||0);
+  if(r.ok){ok++;if(r.paper&&r.paper.degraded){degraded++;toast(r.paper.note||"该篇解析失败，已降级为题录模式入库")}}
+  else if(r.net){failed++;toast("上传失败：网络异常，请重试")}
   else{failed++;toast(r.msg)}
+  updOverall();
  }
- box.classList.add("hidden");
+ /* 总行完成态（含降级与失败计数；eta 清空） */
+ $("uplEta").textContent="";
+ $("uplOverallText").textContent="✓ 全部完成：成功 "+ok+" 篇 · 降级 "+degraded+" 篇 · 失败 "+failed+" 篇";
+ $("uplOverallBar").style.width="100%";
  await refreshPapers();
+ setTimeout(()=>{if(seq===UPL_SEQ)box.classList.add("hidden")},2600);/* 完成态停留 2.6 秒供用户读取，再收起面板 */
  const rej=rejPdf+rejSize+rejRoom;
  let msg="上传完成：成功 "+ok+" 篇"+(degraded?("（其中 "+degraded+" 篇解析失败已降级）"):"");
  if(failed)msg+="；失败 "+failed+" 篇";
