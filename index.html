@@ -356,6 +356,8 @@ body:not(.panel-open) .ep-fab{display:inline-flex}
     <div class="auth-tabs"><button class="on" id="authTabL" onclick="authMode('login')">登录</button><button id="authTabR" onclick="authMode('reg')">注册</button></div>
     <label>邮箱</label><input id="email" type="email" placeholder="you@example.com">
     <label>密码</label><input id="password" type="password" placeholder="至少 8 位">
+    <!-- v1.7 评审账号：注册码选填，匹配 REVIEW_CODES 后免 Key 使用平台额度 -->
+    <label>注册码（评审用，选填）</label><input id="reviewCode" type="text" placeholder="评审账号请填入提供的注册码">
     <div class="code-hint" id="authHint"></div>
     <button class="btn btn-pri" style="width:100%;justify-content:center" id="authBtn" onclick="doAuth()">登录</button>
     <div class="auth-legal">登录即表示同意 <a onclick="showDoc('privacy')">隐私声明</a> 与 <a onclick="showDoc('terms')">服务条款（示例）</a></div>
@@ -383,6 +385,8 @@ body:not(.panel-open) .ep-fab{display:inline-flex}
         <div class="avatar" id="avatarBtn" onclick="toggleAvatarMenu(event)">?</div>
       </div>
     </div>
+    <!-- v1.7 评审账号提示条：locked 常驻「免费次数已用完」；review 显示剩余次数 -->
+    <div id="quotaBanner" class="hidden" style="display:flex;gap:8px;align-items:center;padding:8px 18px;font-size:12.5px;font-weight:600;border-bottom:1px solid var(--bd)"></div>
 
     <!-- 项目空间 -->
     <div id="page-projects" class="page hidden">
@@ -776,7 +780,18 @@ function showAuth(){$("appFrame").classList.add("hidden");$("authWrap").classLis
 function enterApp(){
  $("authWrap").classList.add("hidden");$("appFrame").classList.remove("hidden");
  $("avatarBtn").textContent=(AUTH.email||"?").charAt(0).toUpperCase();
- $("crumb").innerHTML="<span>我的研究项目</span>";goProjects();renderNotif()}
+ $("crumb").innerHTML="<span>我的研究项目</span>";goProjects();renderNotif();renderQuotaBanner()}
+/* v1.7 评审账号顶栏提示条：locked → 常驻红条（免费次数已用完）；review 未锁定 → 剩余次数；普通账号隐藏 */
+function renderQuotaBanner(){
+ const b=$("quotaBanner");if(!b)return;
+ if(!AUTH.token||!AUTH.isReview){b.classList.add("hidden");return}
+ if(AUTH.locked){
+  b.classList.remove("hidden");b.style.background="var(--bad-soft)";b.style.color="var(--bad)";
+  b.innerHTML="⛔ 免费次数已用完，请联系提供者";
+  return;
+ }
+ b.classList.remove("hidden");b.style.background="var(--pri-soft)";b.style.color="var(--pri)";
+ b.innerHTML="评审账号：免费次数剩余 "+(AUTH.quota==null?"—":AUTH.quota)+" 次（使用平台 Key，无需自配）"}
 function authMode(m){authM=m;
  $("authTabL").classList.toggle("on",m==="login");$("authTabR").classList.toggle("on",m==="reg");
  $("authBtn").textContent=m==="login"?"登录":"注册并登录";
@@ -792,8 +807,13 @@ async function doAuth(){
   /* v1.2：登录/注册接口自身必须 silent401——否则全局 401 拦截会把「邮箱或密码错误」
    * 改写成「登录已过期，请重新登录」并触发清会话+回登录页（登录页本就是登录页，属误伤）。
    * silent401 后后端真实错误（邮箱或密码错误/密码至少 8 位等）经 ApiError 直达 toast。 */
-  const r=await api("/api/auth/"+(authM==="reg"?"register":"login"),{method:"POST",body:{email,password:pwd},silent401:true});
-  AUTH={token:r.token,email:r.user.email,expiresAt:r.expires_at};saveSession();
+  const body={email,password:pwd};
+  if(authM==="reg"&&$("reviewCode").value.trim())body.review_code=$("reviewCode").value.trim();
+  const r=await api("/api/auth/"+(authM==="reg"?"register":"login"),{method:"POST",body,silent401:true});
+  /* v1.7：附带评审账号额度信息（顶栏提示条与启动按钮禁用用） */
+  AUTH={token:r.token,email:r.user.email,expiresAt:r.expires_at,
+        isReview:!!r.user.is_review,locked:!!r.user.locked,quota:(r.user.free_quota==null?null:r.user.free_quota)};
+  saveSession();
   enterApp();toast(authM==="reg"?"注册成功，已登录":"登录成功");
  }catch(e){toast(e.message||"登录失败，请稍后再试")}
  btn.disabled=false;btn.textContent=old;
@@ -1210,18 +1230,30 @@ function renderSummary(){if(!CURRENT)return;
  $("sumToken").textContent=n?("约 "+Math.round(est/1000)+"K tokens（粗估，随摘要长度波动）"):"—";
  $("sumBreaker").textContent=n?("达 "+Math.round(est*1.5/1000)+"K（预估 ×1.5）时自动暂停"):"—";
  $("sumModel").textContent=(CFGKEY.config&&CFGKEY.config.model)||"deepseek-chat";
- $("sumKey").innerHTML=CFGKEY.has_key?(CFGKEY.key_broken?'<span class="badge bg-fail"><i></i>需重新保存</span>':'<span class="badge bg-done"><i></i>已保存 '+esc(CFGKEY.masked||"")+'</span>'):'<span class="badge bg-idle"><i></i>未保存</span>';
+ /* v1.7 评审账号：Key 用平台 Key（无需自配）；锁定时启动按钮禁用 */
+ $("sumKey").innerHTML=AUTH.isReview
+  ?(AUTH.locked?'<span class="badge bg-fail"><i></i>账号已锁定</span>':'<span class="badge bg-done"><i></i>平台 Key（评审账号，无需自配）</span>')
+  :(CFGKEY.has_key?(CFGKEY.key_broken?'<span class="badge bg-fail"><i></i>需重新保存</span>':'<span class="badge bg-done"><i></i>已保存 '+esc(CFGKEY.masked||"")+'</span>'):'<span class="badge bg-idle"><i></i>未保存</span>');
  $("sumLang").textContent=(CFGKEY.config&&CFGKEY.config.lang)||"中文";
- $("sumQuota").textContent="计次功能即将上线"}
-/* 发起任务：POST /api/tasks/start（校验在服务端：归属/单活跃任务/文献/Key） */
+ if(AUTH.isReview)
+  $("sumQuota").textContent=AUTH.locked?"已用完（账号已锁定，请联系提供者）":"评审账号 · 剩余 "+(AUTH.quota==null?"—":AUTH.quota)+" 次（启动成功才扣次，失败任务不扣）";
+ else $("sumQuota").textContent="计次功能即将上线";
+ const sb=$("startBtn");if(sb)sb.disabled=!!AUTH.locked}
+/* 发起任务：POST /api/tasks/start（校验在服务端：归属/单活跃任务/文献/Key/锁定） */
 async function startTask(pid,opts){
  const r=await api("/api/tasks/start",{method:"POST",body:Object.assign({project_id:pid},opts||{})});
+ /* v1.7：评审账号启动成功即扣次——以服务端返回刷新余量与锁定态，并同步顶栏提示条 */
+ if(r.free_quota!=null||r.locked){AUTH.quota=(r.free_quota==null?null:r.free_quota);AUTH.locked=!!r.locked;saveSession();renderQuotaBanner()}
  TASK={id:r.task_id,pid:pid,doneFetched:false,failFetched:false,pauseShown:false,failN:0};
  return r}
 async function startAnalysis(){if(!CURRENT)return;
  if(!CURRENT.papers.length){toast("请先添加文献");cfgStage(1);return}
- if(!CFGKEY.has_key){toast("请先在「模型配置」填写并保存 API Key");cfgStage(2);return}
- if(CFGKEY.key_broken){toast("已保存的 Key 无法解密（服务端主密钥可能已更换），请重新填写并保存");cfgStage(2);return}
+ /* v1.7：评审账号用平台 Key，不要求 BYOK Key；锁定账号前端即拦（服务端 403 兜底） */
+ if(AUTH.locked){toast("免费次数已用完，请联系提供者");return}
+ if(!AUTH.isReview){
+  if(!CFGKEY.has_key){toast("请先在「模型配置」填写并保存 API Key");cfgStage(2);return}
+  if(CFGKEY.key_broken){toast("已保存的 Key 无法解密（服务端主密钥可能已更换），请重新填写并保存");cfgStage(2);return}
+ }
  const cfg=formCfg();
  const lang=(document.querySelector('input[name="lang"]:checked')||{}).value||"中文";
  try{
@@ -1231,17 +1263,20 @@ async function startAnalysis(){if(!CURRENT)return;
   toast("分析已启动：预估约 "+r.estimate+" tokens，熔断线 "+r.breaker_limit,4000);
  }catch(e){
   if(e.status===409){toast(e.message);openRun(CURRENT.id);return}
+  if(e.status===403){renderQuotaBanner();toast(e.message);return}
   toast(e.message);
-  if(/Key|接口地址/.test(e.message||""))cfgStage(2);
+  if(!AUTH.isReview&&/Key|接口地址/.test(e.message||""))cfgStage(2);
  }}
 /* 失败卡片上的「重新分析」：不依赖当前表单，走服务端已存配置 */
 async function retryProj(pid){
+ if(AUTH.locked){toast("免费次数已用完，请联系提供者");return}
  try{
   await startTask(pid,{lang:(CFGKEY.config&&CFGKEY.config.lang)||"中文",step_mode:ckptMode==="step"});
   pushNotify("分析已重新启动");
   openRun(pid);toast("分析已重新启动");
  }catch(e){
   if(e.status===409){toast(e.message);openRun(pid);return}
+  if(e.status===403){renderQuotaBanner();toast(e.message);return}
   toast(e.message+"（可进入项目的「启动分析」页重新发起）");
  }}
 /* ================= 7. 分析工作台（轮询 GET /api/tasks/:id/status，600ms） ================= */
@@ -1690,7 +1725,11 @@ function toggleResPanel(){const w=$("resWork");
 loadSession();
 if(AUTH.token){
  enterApp();
- api("/api/auth/me",{silent401:true,retry:3}).catch(e=>{
+ api("/api/auth/me",{silent401:true,retry:3}).then(r=>{
+  /* v1.7：以服务端为准刷新评审账号额度/锁定态，并刷新顶栏提示条 */
+  if(AUTH.token){AUTH.isReview=!!r.user.is_review;AUTH.locked=!!r.user.locked;
+   AUTH.quota=(r.user.free_quota==null?null:r.user.free_quota);saveSession();renderQuotaBanner()}
+ }).catch(e=>{
   /* AUTH.token 仍在才提示：enterApp 触发的 /api/projects 若已 401 清会话，避免双重 toast */
   if(e.status===401&&AUTH.token){clearSession();stopRunLoop();showAuth();toast("登录已过期，请重新登录")}
  });

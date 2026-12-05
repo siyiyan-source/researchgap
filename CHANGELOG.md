@@ -216,6 +216,18 @@
 
 ## v1.0 — 2026-12-04（I18 根因修复 · 状态机闭环）
 
+（v1.0 变更记录维持原文，见上方该节内容）
+
+## v1.1 — 2026-12-05（前端 · 演示入口移除）
+
+- 变更文件：index.html（快照 versions/index_v1.0_1205.html）
+- 变更原因：用户裁决「演示功能都删掉，真刀真枪上」——移除登录页与项目页两处演示入口、openDemo/exitDemo/demoBar、DEMO_RESULT 剧本与 DEMO 状态分支（-136 行）；生产环境仅真实模式
+- 验证：语法 OK、残留引用 0、Pages 更新后线上核验（demo 引用 0、HTTP 200）
+- 对应 dialog.md 记录：2026-12-05 10:30
+- 回滚方法：从 versions/index_v1.0_1205.html 恢复
+
+## v1.0 — 2026-12-04（I18 根因修复 · 状态机闭环）
+
 - 变更文件：server/routes/tasks.js（ckptGate 入口补 `|| st["c"+n]` 已确认检查）、package.json（1.0.0）、API.md
 - 变更原因：ckptGate 不检查确认点是否已确认——恢复重入无视已确认标记重新暂停，确认次数翻倍断言全乱（PM 通读状态机定位，一行修复）
 - 验证：integration 29 项全 PASS（I18/I19/I26 闭环）
