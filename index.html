@@ -750,7 +750,10 @@ async function doAuth(){
  if(authM==="reg"&&pwd.length<8){toast("注册密码至少 8 位");return}
  const btn=$("authBtn");btn.disabled=true;const old=btn.textContent;btn.textContent=authM==="reg"?"注册中…":"登录中…";
  try{
-  const r=await api("/api/auth/"+(authM==="reg"?"register":"login"),{method:"POST",body:{email,password:pwd}});
+  /* v1.2：登录/注册接口自身必须 silent401——否则全局 401 拦截会把「邮箱或密码错误」
+   * 改写成「登录已过期，请重新登录」并触发清会话+回登录页（登录页本就是登录页，属误伤）。
+   * silent401 后后端真实错误（邮箱或密码错误/密码至少 8 位等）经 ApiError 直达 toast。 */
+  const r=await api("/api/auth/"+(authM==="reg"?"register":"login"),{method:"POST",body:{email,password:pwd},silent401:true});
   AUTH={token:r.token,email:r.user.email,expiresAt:r.expires_at};saveSession();
   enterApp();toast(authM==="reg"?"注册成功，已登录":"登录成功");
  }catch(e){toast(e.message||"登录失败，请稍后再试")}
