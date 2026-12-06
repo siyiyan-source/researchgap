@@ -81,6 +81,9 @@ async function ocrPdfPages(buf, opts) {
         const png = canvas.toBuffer("image/png");
         const r = await worker.recognize(png);
         text += ((r && r.data && r.data.text) || "") + "\n";
+        /* 弱 CPU 早停（Render 免费层 0.1 CPU 实测单页可达 60s+）：
+         * 摘要通常在第 1 页，文本量足够（≥200 有效字符）即不再 OCR 第 2 页 */
+        if (text.replace(/\s/g, "").length >= 200) break;
       }
     } finally {
       try { await doc.destroy(); } catch (e) { /* 释放失败不影响结果 */ }

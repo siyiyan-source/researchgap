@@ -229,6 +229,7 @@ router.post("/:id/papers/pdf", upload.single("file"), async (req, res, next) => 
        * 任务进入终态时随其他 file_ref 一并按隐私策略清理（tasks.js saveTask 终态分支） */
       status = "已降级";
       note = e.message === "PDF 已加密" ? "PDF 已加密，已降级为题录模式（重试解析亦无法解开加密）"
+        : e.message === "OCR 超时" ? "OCR 超时（服务器算力不足），已降级为题录模式——可在清单中「重试解析」，服务器空闲时更可能成功"
         : /OCR/.test(e.message) ? "已尝试 OCR 仍无法提取文字（疑似扫描件/无文字层），已降级为题录模式"
         : e.message === "解析超时" ? "解析超时，已降级为题录模式（可在清单中重试解析）"
         : "解析失败：疑似扫描件/格式损坏，已降级为题录模式（可在清单中重试解析）";
@@ -388,7 +389,10 @@ async function extractPdfText(buf) {
     }
     /* 其余失败（扫描件文本不足/超时/损坏）→ OCR 兜底 */
   }
-  const o = await withTimeout(ocrPdfPages(buf, { maxPages: 2, scale: 2 }), 60000, "OCR 超时").catch(e => {
+  /* v1.5b：OCR 时限可配置（OCR_TIMEOUT_MS），默认 150s——Render 免费层 0.1 CPU
+   * 实测单页 tesseract 识别可达 60s+，原 60s 上限在生产全量超时（N19-N25 复现） */
+  const ocrTimeout = Number(process.env.OCR_TIMEOUT_MS) || 150000;
+  const o = await withTimeout(ocrPdfPages(buf, { maxPages: 2, scale: 2 }), ocrTimeout, "OCR 超时").catch(e => {
     console.error("[OCR 兜底失败]", e && e.message);
     throw e;
   });
