@@ -1,6 +1,6 @@
 # ResearchGap v2 服务端 API 契约（server/API.md）
 
-> 版本 v1.3（2026-12-05）。v1.3：评审账号免费次数机制——注册可选 `review_code`（匹配环境变量 REVIEW_CODES）→ is_review 账号用平台 Key（PLATFORM_KEY，绝不入代码/不回传）免 BYOK 跑 REVIEW_QUOTA（默认 3）次；启动成功扣 1 次、扣至 ≤0 锁定（locked，403 彻底锁定优先于一切 Key 路径）。v1.2：multipart 文件名乱码修复（fixFilename，仅对新增生效）。v1.1：降级篇「重试解析」（POST reparse，pdfraw 留存机制）。v1.0：ckptGate 已确认检查。v0.2–v0.9 历史变更见快照链与记录（幂等列迁移/400 归一/确认点竞态 N2/sleep 导入/abort 空值防御/skipCkpt/恢复分支标记补齐）。前端以本文档为唯一对接依据。
+> 版本 v1.4（2026-12-06）。v1.4：①重试解析 422 消息分级（首次=瞬态可重试；第二次仍失败 permanent=true 永久口径，papers.reparse_fails≥2 持久标记、前端禁用重试按钮）；②papers 列表返回 reparse_fails；③PDF 上传响应附 has_text（前端增量清单行即时可用）。v1.3：评审账号免费次数机制（review_code/PLATFORM_KEY/REVIEW_CODES/REVIEW_QUOTA，锁定 403 优先于一切 Key 路径）。v1.2：multipart 文件名乱码修复（fixFilename，仅对新增生效）。v1.1：降级篇「重试解析」（POST reparse，pdfraw 留存机制）。v1.0：ckptGate 已确认检查。v0.2–v0.9 历史变更见快照链与记录（幂等列迁移/400 归一/确认点竞态 N2/sleep 导入/abort 空值防御/skipCkpt/恢复分支标记补齐）。前端以本文档为唯一对接依据。
 > Base URL：`https://<render-service>.onrender.com`；本地 `http://localhost:3000`。
 > 除 `/api/health` 外，所有接口需带请求头 `Authorization: Bearer <token>`（登录获得）。
 
@@ -78,8 +78,8 @@ Key 以 AES-256-GCM 加密存 `api_keys(key_enc/iv/tag)`，主密钥为环境变
 响应 `[{ "id","name","created_at","paper_count","last_task_status","last_task_id" }]`（不含软删除）
 
 ### GET /api/projects/:id
-响应 `{ "id","name","created_at", "papers": [{ "id","title","source_type","lang","size","status","abstract","has_text" }], "task": {"id","status","stage","started_at","finished_at"} | null }`
-（`has_text` 表示 PDF 正文文本是否暂存可用；`status`：已接收/已解析/已降级/抽取中/已抽取）
+响应 `{ "id","name","created_at", "papers": [{ "id","title","source_type","lang","size","status","abstract","has_text","reparse_fails" }], "task": {"id","status","stage","started_at","finished_at"} | null }`
+（`has_text` 表示 PDF 正文文本是否暂存可用；`status`：已接收/已解析/已降级/抽取中/已抽取；`reparse_fails`：重试解析失败次数，≥2=永久性扫描件判定，前端禁用重试按钮）
 
 ### DELETE /api/projects/:id —— 软删除
 `{ "ok": true, "note": "已软删除；30 天后彻底删除…" }`（PRD §7 级联规则；30 天硬删由后续定时任务实现）
@@ -118,7 +118,7 @@ Key 以 AES-256-GCM 加密存 `api_keys(key_enc/iv/tag)`，主密钥为环境变
 - 响应：
   - 200 `{ "id","title","status":"已解析","note":"重新解析成功：已完成的分析不追溯，该篇将参与下一次分析" }`（file_ref 换为提取文本、abstract=提取文本截断 ≤5000 字符入库）；
   - 410 `{ "error": "原文件已按隐私策略清理，请删除该篇后重新上传" }`（任务终态已清理）；
-  - 422 `{ "error": "解析失败：疑似扫描件或损坏，建议手动粘贴摘要" }`（真扫描件/损坏；原文留存可再次重试）；
+  - 422 消息两级（v1.4）：首次失败 `{ "error": "解析服务暂时失败，可重试", "permanent": false }`（瞬态：超时/服务波动）；**同一篇第二次仍失败** → `{ "error": "该文献为扫描件（无文字层），重试无法提取文本，建议手动粘贴摘要", "permanent": true }`（papers.reparse_fails≥2 持久标记，前端禁用该篇重试按钮——真扫描件重试永远失败，避免无限重试）；
   - 400 非 PDF 全文类；409 已解析成功/已持有解析文本。
 - 与既有解析共用魔数校验/45s 超时/降级路径；已完成任务不追溯（帮助提示：重解析成功的篇自然参与下一次分析）。
 

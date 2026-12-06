@@ -64,7 +64,10 @@ async function initSchema() {
     abstract   TEXT NOT NULL DEFAULT '',
     /* file_ref：PDF 解析出的纯文本（临时驻留，供服务端管线断点续跑）；
      * 任务进入终态（完成/失败/终止）时统一清空——数据库不保存 PDF 原文，只存解析文本的必要暂存 */
-    file_ref   TEXT
+    file_ref   TEXT,
+    /* v1.4：重试解析连续失败计数——第 2 次 422 失败判定为永久性（扫描件/无文字层），
+     * 前端据此禁用该篇重试按钮，避免对真扫描件无限重试 */
+    reparse_fails INTEGER NOT NULL DEFAULT 0
   )`);
 
   await q(`CREATE TABLE IF NOT EXISTS tasks (
@@ -98,6 +101,7 @@ async function initSchema() {
    * 覆盖全部「后补列」，保证任何历史版本的库都能升到当前结构 */
   await q(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`);
   await q(`ALTER TABLE papers ADD COLUMN IF NOT EXISTS file_ref TEXT`);
+  await q(`ALTER TABLE papers ADD COLUMN IF NOT EXISTS reparse_fails INTEGER NOT NULL DEFAULT 0`);
   await q(`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS config JSONB DEFAULT '{}'`);
   await q(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS error TEXT`);
   /* v1.3 评审账号列（旧库幂等补齐） */

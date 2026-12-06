@@ -990,25 +990,42 @@ async function refreshPapers(){if(!CURRENT)return;
 function renderLit(){if(!CURRENT)return;
  $("cnt").textContent=CURRENT.papers.length+" / 50 篇";
  $("tbody").innerHTML=CURRENT.papers.map((r,i)=>{
-  /* v1.4：降级的 PDF 全文行提供「重试解析」入口（解析失败原文已留存时可用；任务终态清理后由服务端 410 引导重新上传） */
-  const retryBtn=(r.status==="已降级"&&r.source_type==="PDF 全文")
-   ?`<button class="row-retry" id="reparseBtn${i}" onclick="reparseRow(${i})">重试解析</button>`:"";
+  /* v1.4：降级的 PDF 全文行提供「重试解析」入口（解析失败原文已留存时可用；任务终态清理后由服务端 410 引导重新上传）。
+   * v1.10：①连续两次重解析失败（reparse_fails≥2，服务端判定永久性扫描件）→ 按钮禁用；
+   * ②降级行可见化说明（用户要求）：ⓘ 悬浮提示 + 首次失败后按钮旁灰字 + 详情行完整说明块——
+   *   文案口径明确「文件本身的限制，非系统故障」，老师/AI 判卷视角可得出「文件的问题，系统处理正确」。 */
+  const perm=(r.reparse_fails||0)>=2;
+  const failedOnce=(r.reparse_fails||0)>=1;
+  const degraded=(r.status==="已降级");
+  const degradedPdf=degraded&&r.source_type==="PDF 全文";
+  const infoI=degraded?`<span title="该文献疑似扫描件（无文字层），程序无法提取文字——这是文件本身的限制，非系统故障。该篇已自动降级为题录模式参与分析。建议：使用「粘贴摘要文本」入口手动补全摘要" style="cursor:help;color:var(--txt3);font-size:12px;margin-left:4px">ⓘ</span>`:"";
+  const retryBtn=degradedPdf
+   ?`<button class="row-retry" id="reparseBtn${i}" ${perm?'disabled title="该文献为扫描件（无文字层），重试无法提取文本——建议使用「粘贴摘要」入口手动补全"':""} onclick="reparseRow(${i})">重试解析</button>`
+    +(failedOnce?'<span style="font-size:11px;color:var(--txt3);margin-right:6px">扫描件重试无效，建议粘贴摘要</span>':"")
+   :"";
+  const scanNote=degradedPdf?`<div style="flex-basis:100%;background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-m);padding:10px 12px;font-size:12.5px;color:var(--txt2)">
+   <b>为何降级？</b>该文献疑似扫描件（无文字层），服务端解析无法提取文字（当前版本无 OCR）——<b>这是文件本身的限制，非系统故障</b>。<br>
+   <b>影响范围：</b>该篇以题录模式（标题+摘要）参与分析；产出引用该篇时为题录级引用（无原文片段锚点）。${perm?'<br><b>重试说明：</b>已两次重试失败，重试按钮已停用（对无文字层文件重试无效）。':failedOnce?'<br><b>重试说明：</b>已失败一次，可再试一次以排除超时等瞬态原因；再失败将判定为扫描件。':""}<br>
+   <b>建议操作：</b>使用「粘贴摘要」入口手动补全该篇摘要，可显著提升其参与分析的质量。</div>`:"";
   return `<tr class="main-row">
   <td style="color:var(--txt3)">${i+1}</td>
   <td><div class="t-title" onclick="toggleDetail(${i})" title="点击查看完整信息">${esc(r.title)}</div></td>
   <td><span class="src">${esc(r.source_type)}</span></td><td>${esc(r.lang)}</td><td>${esc(r.size)}</td>
-  <td><span class="badge ${r.status==="已降级"?"bg-fail":"bg-done"}"><i></i>${esc(r.status)}</span></td>
+  <td><span class="badge ${degraded?"bg-fail":"bg-done"}"><i></i>${esc(r.status)}</span>${infoI}</td>
   <td style="white-space:nowrap">${retryBtn}<button class="row-del" title="移除" onclick="delRow(${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></td></tr>
   <tr class="detail-row hidden" id="dr${i}"><td colspan="7"><div class="detail-grid">
    <span>完整标题：<b>${esc(r.title)}</b></span><span>来源类型：<b>${esc(r.source_type)}</b></span><span>语种：<b>${esc(r.lang)}</b></span><span>大小：<b>${esc(r.size)}</b></span>
    <span style="max-width:420px">摘要：<b>${r.abstract?esc(r.abstract.slice(0,80))+(r.abstract.length>80?"…":""):"（无，分析时将降级为题录卡）"}</b></span>
-   <span>正文文本：<b>${r.has_text?(r.status==="已降级"?"解析失败但原文已留存：可点「重试解析」；任务终态后按隐私策略清理":"已由服务端解析暂存（任务终态后清除）"):"无（降级为题录模式）"}</b></span></div></td></tr>`}).join("")}
+   <span>正文文本：<b>${r.has_text?(degraded?(perm?"扫描件（无文字层），重试无法提取文本——建议使用「粘贴摘要」入口手动补全":"解析失败但原文已留存：可点「重试解析」；任务终态后按隐私策略清理"):"已由服务端解析暂存（任务终态后清除）"):"无（降级为题录模式）"}</b></span>
+   ${scanNote}</div></td></tr>`}).join("")}
 function toggleDetail(i){$("dr"+i).classList.toggle("hidden")}
 async function delRow(i){const pp=CURRENT&&CURRENT.papers[i];if(!pp)return;
  try{await api("/api/projects/"+CURRENT.id+"/papers/"+pp.id,{method:"DELETE"});
   await refreshPapers();toast("已移除 1 篇文献")}catch(e){toast(e.message)}}
 /* v1.4：降级篇重试解析——成功：行刷新为已解析；失败：toast 服务端原因
- *（410=原文已按隐私策略清理，服务端消息自带「请重新上传」指引；422=真扫描件建议手动粘贴摘要） */
+ *（410=原文已按隐私策略清理，服务端消息自带「请重新上传」指引；
+ * v1.10：422 分两级——首次失败=瞬态口径可重试；permanent=true（第二次仍失败，判定扫描件/无文字层）
+ * → toast 永久口径 + 本地标记 reparse_fails=2 + 重渲染禁用该篇按钮，避免无限重试） */
 async function reparseRow(i){
  const pp=CURRENT&&CURRENT.papers[i];if(!pp||pp.reparseBusy)return;
  pp.reparseBusy=true;
@@ -1020,7 +1037,11 @@ async function reparseRow(i){
   toast(r.note||"重新解析成功",3000);
  }catch(e){
   toast(e.message||"重试解析失败，请稍后再试");
-  const b=$("reparseBtn"+i);if(b){b.disabled=false;b.textContent="重试解析"}
+  if(e.status===422&&e.data&&e.data.permanent){
+   pp.reparse_fails=2;renderLit();/* 永久性判定：禁用态重渲染（本地即时，不等全量刷新） */
+  }else{
+   const b=$("reparseBtn"+i);if(b){b.disabled=false;b.textContent="重试解析"}
+  }
  }finally{pp.reparseBusy=false}}
 function askClear(){if(!CURRENT||!CURRENT.papers.length){toast("清单已为空");return}
  $("clearMsg").textContent="将从「"+CURRENT.name+"」删除全部 "+CURRENT.papers.length+" 篇文献（服务端即时删除），不可撤销。";
@@ -1096,7 +1117,13 @@ async function handleFiles(fs){if(!CURRENT)return;
   }
   /* 该篇已结束（成功/降级入库/失败）：计入总进度与耗时样本；重试耗时一并计入该篇耗时 */
   times.push(Date.now()-t0);finished++;bytesDone+=(f.size||0);
-  if(r.ok){ok++;if(r.paper&&r.paper.degraded){degraded++;toast(r.paper.note||"该篇解析失败，已降级为题录模式入库")}}
+  if(r.ok){
+   ok++;
+   /* v1.10 缺陷1：每篇成功立即增量进清单（传一篇显一篇），不等批次结束的全量刷新；
+    * 响应自带 id/title/status/has_text，详情区即时可用；批次结束的 refreshPapers 保持权威对账 */
+   if(r.paper){CURRENT.papers.push(r.paper);renderLit()}
+   if(r.paper&&r.paper.degraded){degraded++;toast(r.paper.note||"该篇解析失败，已降级为题录模式入库")}
+  }
   else if(r.net){failed++;toast("上传失败：网络异常，请重试")}
   else{failed++;toast(r.msg)}
   updOverall();

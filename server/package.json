@@ -1,6 +1,6 @@
 {
   "name": "researchgap-server",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "ResearchGap v2 服务端：服务端化管线（证据抽取→聚类→缺口推导→选题）+ 认证 + 项目/文献 + BYOK Key 加密托管",
   "main": "index.js",

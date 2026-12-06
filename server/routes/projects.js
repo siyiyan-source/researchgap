@@ -104,7 +104,7 @@ router.get("/:id", async (req, res, next) => {
   try {
     const proj = await assertProject(req, res); if (!proj) return;
     const papers = await q(
-      `SELECT id, title, source_type, lang, size, status, abstract, (file_ref IS NOT NULL) AS has_text
+      `SELECT id, title, source_type, lang, size, status, abstract, reparse_fails, (file_ref IS NOT NULL) AS has_text
          FROM papers WHERE project_id = $1 ORDER BY id`, [proj.id]);
     const tasks = await q(
       `SELECT id, status, stage, started_at, finished_at FROM tasks WHERE project_id = $1 ORDER BY id DESC LIMIT 1`, [proj.id]);
@@ -238,7 +238,8 @@ router.post("/:id/papers/pdf", upload.single("file"), async (req, res, next) => 
        VALUES ($1, $2, 'PDF 全文', $3, $4, $5, '', $6)
        RETURNING id, title, source_type, lang, size, status`,
       [proj.id, original, guessLang(original), sizeMB, status, text]);
-    res.status(201).json({ ...r.rows[0], degraded: status === "已降级", note });
+    /* v1.10：has_text 随响应返回——前端增量插入清单行时详情区立即可用（不必等批次结束的全量刷新） */
+    res.status(201).json({ ...r.rows[0], degraded: status === "已降级", has_text: true, note });
     /* buf 在此出作用域，由 GC 回收——解析内容只保留纯文本于库中，原文缓冲从不落盘 */
   } catch (e) {
     if (e && e.code === "LIMIT_FILE_SIZE") return res.status(400).json({ error: "文件超过 50MB 上限" });
@@ -273,7 +274,7 @@ router.get("/:id/papers", async (req, res, next) => {
   try {
     const proj = await assertProject(req, res); if (!proj) return;
     const r = await q(
-      `SELECT id, title, source_type, lang, size, status, abstract, (file_ref IS NOT NULL) AS has_text
+      `SELECT id, title, source_type, lang, size, status, abstract, reparse_fails, (file_ref IS NOT NULL) AS has_text
          FROM papers WHERE project_id = $1 ORDER BY id`, [proj.id]);
     res.json(r.rows);
   } catch (e) { next(e); }
@@ -319,7 +320,15 @@ router.post("/:id/papers/:paperId/reparse", async (req, res, next) => {
     let text = null;
     try { text = await withTimeout(parsePdfBuffer(buf), 45000, "解析超时"); }
     catch (e) {
-      return res.status(422).json({ error: "解析失败：疑似扫描件或损坏，建议手动粘贴摘要" });
+      /* v1.4：同一篇第二次重解析仍失败 → 判定永久性（扫描件/无文字层，CNKI 下载常见），
+       * 消息改永久口径并随 permanent:true 返回——前端据此禁用该篇重试按钮，避免无限重试；
+       * 首次失败按瞬态口径提示可重试（超时/服务波动场景实际可恢复） */
+      const f = await q("UPDATE papers SET reparse_fails = reparse_fails + 1 WHERE id = $1 RETURNING reparse_fails", [paper.id]);
+      const permanent = f.rows[0].reparse_fails >= 2;
+      return res.status(422).json({
+        error: permanent ? "该文献为扫描件（无文字层），重试无法提取文本，建议手动粘贴摘要" : "解析服务暂时失败，可重试",
+        permanent,
+      });
     }
     const upd = await q(
       `UPDATE papers SET file_ref = $1, abstract = $2, status = '已解析' WHERE id = $3 RETURNING id, title, status`,
