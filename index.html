@@ -59,8 +59,21 @@ td{padding:10px 14px;border-bottom:1px solid var(--bd);vertical-align:middle}
 tr:last-child td{border-bottom:none}
 .row{display:flex;gap:10px;align-items:center}
 /* ================= 框架 ================= */
-.frame{display:grid;grid-template-columns:236px 1fr;min-height:100vh}
+.frame{display:grid;grid-template-columns:236px 1fr;min-height:100vh;transition:grid-template-columns .15s}
 .frame.collapsed{grid-template-columns:64px 1fr}
+/* v1.9 折叠态 icon-only：仅缩列宽会让品牌名/导航文字/额度文字溢出（「字都飞出去」）——
+ * 折叠态全部隐藏文字只留图标；子导航与额度框文字一并隐藏；折叠按钮图标翻转提示可展开 */
+.frame.collapsed .side{padding:16px 8px}
+.frame.collapsed .brand{padding:6px 4px 18px}
+.frame.collapsed .brand-name{display:none}
+.frame.collapsed .nav-item{padding:9px 0;justify-content:center;font-size:0;gap:0}
+.frame.collapsed .nav-item svg{width:18px;height:18px}
+.frame.collapsed .nav-sub,.frame.collapsed #sideCur{display:none}
+.frame.collapsed .side-sec{visibility:hidden;padding-left:0;padding-right:0}
+.frame.collapsed .quota{padding:10px 6px}
+.frame.collapsed .quota b,.frame.collapsed .quota p{display:none}
+.frame.collapsed .collapse-btn{padding:9px 0}/* 9px×2 侧 padding + 边框会超出 48px 内容宽，收窄防溢出 */
+.frame.collapsed .collapse-btn svg{transform:rotate(180deg)}
 .side{background:var(--surface);border-right:1px solid var(--bd);display:flex;flex-direction:column;padding:16px 12px;transition:all .15s}
 .brand{display:flex;align-items:center;gap:10px;padding:6px 10px 18px}
 .brand-mark{width:28px;height:28px;border-radius:var(--r-m);background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;flex-shrink:0}
@@ -370,12 +383,12 @@ body:not(.panel-open) .ep-fab{display:inline-flex}
 <div id="appFrame" class="frame hidden">
   <aside class="side" id="sideNav">
     <div class="brand"><div class="brand-mark">RG</div><div class="brand-name">ResearchGap</div></div>
-    <div class="nav-item on" onclick="goProjects()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/></svg>我的研究项目</div>
-    <div class="nav-item" onclick="showDoc('byok')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.6 7.6a2 2 0 1 0 2.83 2.83L21 7.99V2h-5.99l-6.44 6.44"/><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/></svg>帮助与指引</div>
+    <div class="nav-item on" title="我的研究项目" onclick="goProjects()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/></svg>我的研究项目</div>
+    <div class="nav-item" title="帮助与指引" onclick="showDoc('byok')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.6 7.6a2 2 0 1 0 2.83 2.83L21 7.99V2h-5.99l-6.44 6.44"/><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/></svg>帮助与指引</div>
     <div id="sideCur" class="hidden"></div>
     <div class="side-sec">服务说明</div>
     <div class="quota"><b>ResearchGap 云端版</b><p>分析管线在服务端执行：关闭浏览器任务照跑，重开页面可恢复进度。</p><p id="quotaSideLine" style="margin-top:4px">普通账号不限次数（自备 DeepSeek Key）</p></div>
-    <button class="btn btn-ghost collapse-btn" onclick="toggleSide()" style="justify-content:center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+    <button class="btn btn-ghost collapse-btn" title="展开/收起侧栏" onclick="toggleSide()" style="justify-content:center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
   </aside>
 
   <div class="main">
