@@ -273,7 +273,7 @@ async function loadTaskInternal(taskId) {
 }
 async function loadPapers(projectId) {
   const r = await q(
-    "SELECT id, title, source_type, lang, size, status, abstract, file_ref FROM papers WHERE project_id = $1 ORDER BY id", [projectId]);
+    "SELECT id, title, source_type, lang, size, status, abstract, file_ref, ocr FROM papers WHERE project_id = $1 ORDER BY id", [projectId]);
   return r.rows;
 }
 
@@ -754,6 +754,8 @@ function matchCard(cards, t) {
 function normalizeCard(j, pp) {
   return {
     title: String(j.title || pp.title).slice(0, 300), degraded: false,
+    /* v1.5：OCR 来源标注——扫描件经 tesseract 提取的文本生成的证据卡，准确率略低，前端标注建议核对 */
+    ocr: !!pp.ocr,
     research_question: String(j.research_question || ""), method: String(j.method || ""),
     key_findings: arrOfStr(j.key_findings).slice(0, 8), limitations: arrOfStr(j.limitations).slice(0, 8),
     evidence_sentence: String(j.evidence_sentence || ""), abstract: pp.abstract || "",

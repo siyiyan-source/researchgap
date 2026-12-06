@@ -10,6 +10,7 @@ const express = require("express");
 const multer = require("multer");
 const { q } = require("../db");
 const { requireAuth } = require("./auth");
+const { ocrPdfPages } = require("../ocr"); /* v1.5：扫描件 OCR 兜底 */
 
 const router = express.Router();
 router.use(requireAuth);
@@ -104,7 +105,7 @@ router.get("/:id", async (req, res, next) => {
   try {
     const proj = await assertProject(req, res); if (!proj) return;
     const papers = await q(
-      `SELECT id, title, source_type, lang, size, status, abstract, reparse_fails, (file_ref IS NOT NULL) AS has_text
+      `SELECT id, title, source_type, lang, size, status, abstract, reparse_fails, ocr, (status = '已降级') AS degraded, (file_ref IS NOT NULL) AS has_text
          FROM papers WHERE project_id = $1 ORDER BY id`, [proj.id]);
     const tasks = await q(
       `SELECT id, status, stage, started_at, finished_at FROM tasks WHERE project_id = $1 ORDER BY id DESC LIMIT 1`, [proj.id]);
@@ -217,14 +218,18 @@ router.post("/:id/papers/pdf", upload.single("file"), async (req, res, next) => 
     if (buf.length < 5 || buf.toString("latin1", 0, 5) !== "%PDF-")
       return res.status(400).json({ error: "文件不是有效 PDF（魔数校验未通过）" });
 
-    let text = null, status = "已解析", note = "解析完成";
+    let text = null, ocr = false, status = "已解析", note = "解析完成";
     try {
-      text = await withTimeout(parsePdfBuffer(buf), 45000, "解析超时");
+      /* v1.5：统一提取入口——文字层解析 → 不足 50 字符（扫描件）时 OCR 兜底前两页 */
+      const ex = await extractPdfText(buf);
+      text = ex.text; ocr = ex.source === "ocr";
+      note = ocr ? "文字层不足，已 OCR 提取（准确率略低，建议核对）" : "解析完成";
     } catch (e) {
       /* v1.1：解析失败的原文以 pdfraw: 前缀暂存 file_ref——支持用户在清单中「重试解析」；
        * 任务进入终态时随其他 file_ref 一并按隐私策略清理（tasks.js saveTask 终态分支） */
       status = "已降级";
       note = e.message === "PDF 已加密" ? "PDF 已加密，已降级为题录模式（重试解析亦无法解开加密）"
+        : /OCR/.test(e.message) ? "已尝试 OCR 仍无法提取文字（疑似扫描件/无文字层），已降级为题录模式"
         : e.message === "解析超时" ? "解析超时，已降级为题录模式（可在清单中重试解析）"
         : "解析失败：疑似扫描件/格式损坏，已降级为题录模式（可在清单中重试解析）";
       text = "pdfraw:" + buf.toString("base64");
@@ -234,12 +239,14 @@ router.post("/:id/papers/pdf", upload.single("file"), async (req, res, next) => 
     if (dup.rows.length) return res.status(409).json({ error: "「" + original.slice(0, 24) + "…」已在清单中，已跳过重复项" });
 
     const r = await q(
-      `INSERT INTO papers (project_id, title, source_type, lang, size, status, abstract, file_ref)
-       VALUES ($1, $2, 'PDF 全文', $3, $4, $5, '', $6)
+      `INSERT INTO papers (project_id, title, source_type, lang, size, status, abstract, file_ref, ocr)
+       VALUES ($1, $2, 'PDF 全文', $3, $4, $5, $6, $7, $8)
        RETURNING id, title, source_type, lang, size, status`,
-      [proj.id, original, guessLang(original), sizeMB, status, text]);
-    /* v1.10：has_text 随响应返回——前端增量插入清单行时详情区立即可用（不必等批次结束的全量刷新） */
-    res.status(201).json({ ...r.rows[0], degraded: status === "已降级", has_text: true, note });
+      /* OCR 提取的篇：abstract 同步填入提取文本（截断），题录卡视图对老师可见 */
+      [proj.id, original, guessLang(original), sizeMB, status, ocr ? text.slice(0, ABS_MAX) : "", text, ocr]);
+    /* v1.10：has_text 随响应返回——前端增量插入清单行时详情区立即可用（不必等批次结束的全量刷新）；
+     * v1.5：ocr 标记随响应返回（前端标注「OCR 提取，准确率略低」） */
+    res.status(201).json({ ...r.rows[0], degraded: status === "已降级", has_text: true, ocr, note });
     /* buf 在此出作用域，由 GC 回收——解析内容只保留纯文本于库中，原文缓冲从不落盘 */
   } catch (e) {
     if (e && e.code === "LIMIT_FILE_SIZE") return res.status(400).json({ error: "文件超过 50MB 上限" });
@@ -274,7 +281,7 @@ router.get("/:id/papers", async (req, res, next) => {
   try {
     const proj = await assertProject(req, res); if (!proj) return;
     const r = await q(
-      `SELECT id, title, source_type, lang, size, status, abstract, reparse_fails, (file_ref IS NOT NULL) AS has_text
+      `SELECT id, title, source_type, lang, size, status, abstract, reparse_fails, ocr, (status = '已降级') AS degraded, (file_ref IS NOT NULL) AS has_text
          FROM papers WHERE project_id = $1 ORDER BY id`, [proj.id]);
     res.json(r.rows);
   } catch (e) { next(e); }
@@ -317,12 +324,15 @@ router.post("/:id/papers/:paperId/reparse", async (req, res, next) => {
     /* 与既有解析共用魔数校验/超时/降级路径 */
     if (buf.length < 5 || buf.toString("latin1", 0, 5) !== "%PDF-")
       return res.status(422).json({ error: "解析失败：疑似扫描件或损坏，建议手动粘贴摘要" });
-    let text = null;
-    try { text = await withTimeout(parsePdfBuffer(buf), 45000, "解析超时"); }
+    let ex = null;
+    try { ex = await extractPdfText(buf); }
     catch (e) {
       /* v1.4：同一篇第二次重解析仍失败 → 判定永久性（扫描件/无文字层，CNKI 下载常见），
        * 消息改永久口径并随 permanent:true 返回——前端据此禁用该篇重试按钮，避免无限重试；
-       * 首次失败按瞬态口径提示可重试（超时/服务波动场景实际可恢复） */
+       * 首次失败按瞬态口径提示可重试（超时/服务波动场景实际可恢复）。
+       * v1.5：加密 PDF 直接判永久（OCR 与重试都无法解开加密），不计入重试次数 */
+      if (e.message === "PDF 已加密")
+        return res.status(422).json({ error: "该文献为加密 PDF，无法提取文本（重试无效），建议手动粘贴摘要", permanent: true });
       const f = await q("UPDATE papers SET reparse_fails = reparse_fails + 1 WHERE id = $1 RETURNING reparse_fails", [paper.id]);
       const permanent = f.rows[0].reparse_fails >= 2;
       return res.status(422).json({
@@ -331,14 +341,16 @@ router.post("/:id/papers/:paperId/reparse", async (req, res, next) => {
       });
     }
     const upd = await q(
-      `UPDATE papers SET file_ref = $1, abstract = $2, status = '已解析' WHERE id = $3 RETURNING id, title, status`,
-      [text, text.slice(0, ABS_MAX), paper.id]);
-    res.json({ ...upd.rows[0], note: "重新解析成功：已完成的分析不追溯，该篇将参与下一次分析" });
+      `UPDATE papers SET file_ref = $1, abstract = $2, status = '已解析', ocr = $3, reparse_fails = 0
+        WHERE id = $4 RETURNING id, title, status`,
+      [ex.text, ex.text.slice(0, ABS_MAX), ex.source === "ocr", paper.id]);
+    res.json({ ...upd.rows[0], ocr: ex.source === "ocr", note: "重新解析成功：已完成的分析不追溯，该篇将参与下一次分析" });
   } catch (e) { next(e); }
 });
 
-/* ---- PDF 全文档解析（pdfjs-dist 旧版构建，Node 端主线程运行）----
- * 无页数上限，逐页提取文本；提取有效字符 <50 判定为扫描件；加密 PDF 抛「PDF 已加密」。
+/* ---- PDF 全文档文字层解析（pdfjs-dist 旧版构建，Node 端主线程运行）----
+ * 无页数上限，逐页提取文本；提取有效字符 <50 抛错（由 extractPdfText 触发 OCR 兜底）；
+ * 加密 PDF 的密码异常由 extractPdfText 检测转译为「PDF 已加密」。
  * 调用方已保证 45 秒超时；超长文本入提示词时再截取（见 tasks.js 的 16000 字符规则）。 */
 async function parsePdfBuffer(buf) {
   /* 延迟加载：仅在真正解析 PDF 时引入，缩短服务启动时间 */
@@ -356,6 +368,33 @@ async function parsePdfBuffer(buf) {
   }
   if (text.replace(/\s/g, "").length < 50) throw new Error("未提取到有效文本（疑似扫描件）");
   return text;
+}
+
+/* v1.5 统一提取入口：文字层解析 → 不足 50 字符（扫描件/无文字层）时 OCR 兜底前两页。
+ * 返回 { text, source: "extracted"|"ocr" }；OCR 后仍不足/失败 → 抛「OCR 后仍无有效文本」，
+ * 调用方按既有降级路径处理（题录卡 + 可见化说明 + 粘贴摘要出路）。
+ * 成本控制：OCR 仅在文字层不足时触发（正常 PDF 零开销）；全局并发 1（见 ocr.js）；
+ * 单篇 OCR 60 秒超时（超时按降级）；语言包首次 CDN 加载约 15MB（首个扫描件额外 15–30 秒）。 */
+async function extractPdfText(buf) {
+  let text = null;
+  try {
+    text = await withTimeout(parsePdfBuffer(buf), 45000, "解析超时");
+    return { text, source: "extracted" };
+  } catch (e) {
+    /* 加密 PDF：渲染不可行，OCR 跳过，直接按加密抛出（调用方给永久口径） */
+    const msg = (e && e.message) || "", nm = (e && e.name) || "";
+    if (/加密/.test(msg) || /password/i.test(msg) || /password/i.test(nm)) {
+      const err = new Error("PDF 已加密"); err.isEncryption = true; throw err;
+    }
+    /* 其余失败（扫描件文本不足/超时/损坏）→ OCR 兜底 */
+  }
+  const o = await withTimeout(ocrPdfPages(buf, { maxPages: 2, scale: 2 }), 60000, "OCR 超时").catch(e => {
+    console.error("[OCR 兜底失败]", e && e.message);
+    throw e;
+  });
+  const t = (o && o.text) || "";
+  if (t.replace(/\s/g, "").length >= 50) return { text: t, source: "ocr" };
+  throw new Error("OCR 后仍无有效文本（疑似扫描件/无文字层）");
 }
 
 /* 单篇解析限时（迁移自前端 withTimeout）：超时按失败抛错，由调用方降级 */

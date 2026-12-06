@@ -1,6 +1,6 @@
 {
   "name": "researchgap-server",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "ResearchGap v2 服务端：服务端化管线（证据抽取→聚类→缺口推导→选题）+ 认证 + 项目/文献 + BYOK Key 加密托管",
   "main": "index.js",
@@ -11,12 +11,14 @@
     "node": ">=18"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^0.1.51",
     "bcryptjs": "^2.4.3",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "helmet": "^7.1.0",
     "multer": "^1.4.5-lts.1",
     "pdfjs-dist": "3.11.174",
-    "pg": "^8.11.5"
+    "pg": "^8.11.5",
+    "tesseract.js": "^5.1.1"
   }
 }

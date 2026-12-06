@@ -16,7 +16,8 @@
 | 05-样板C-缺口报告.html | v0.3（存档） | 2026-12-01 | versions/05-样板C-缺口报告_v0.3_1201.html |
 | 07-MVP.html | v0.6（D4 真实实测闭环，待用户终裁） | 2026-12-03 | versions/07-MVP_v0.5_1202.html |
 | 06-试用脚本.md | v0.1 | 2026-12-01 | —（首版，无上一版快照） |
-| server/（后端）+ render.yaml + DEPLOY.md | v0.3（U3/T13 修复，Test 仲裁中） | 2026-12-04 | versions/server_v0.3_1203/ |
+| server/（后端）+ render.yaml + DEPLOY.md | v1.5（OCR 兜底上线 + 真实扫描文献 5/5 实测通过） | 2026-12-06 | versions/server_v1.4_1205/ |
+| index.html | v1.11（OCR 提取标注 + 降级可见化说明） | 2026-12-06 | versions/index_v1.10_1205/ |
 
 ## 变更记录格式
 
@@ -277,3 +278,11 @@
 - 变更原因：第三轮修正 T3 十一项落地：三栏宽度重分配（导航 208px/面板 352px）、1280 默认折叠右栏+面板折叠展开（body 级状态，修复 fab 选择器缺陷）、统计 2×2 自适应、代表性文献标注行（数量口径一致）、支持/矛盾证据圆点与徽章区分、G4 按批准方案指定论文 3 为间接矛盾来源且措辞收敛为「覆盖薄弱」、证据条改篇数格子图、IntersectionObserver 滚动同步、候选选题/主题图谱标「未开放」；不新增文献、不改推导规则
 - 对应 dialog.md 记录：2026-12-01 11:08 第三轮方案、11:09 批准、11:18 T3 实施记录
 - 回滚方法：从 versions/ 复制 05-样板C-缺口报告_v0.1_1201.html 回项目根，去掉版本与日期后缀
+
+## v1.5 / v1.11 — 2026-12-06 16:25（server v1.5 OCR 兜底上线 + index v1.11 标注）
+
+- 变更文件：server/ocr.js（新增）、server/routes/projects.js、server/routes/tasks.js、server/db.js、server/package.json、server/package-lock.json、server/API.md、index.html、.gitignore
+- 变更原因：扫描件 PDF OCR 兜底上线（用户要求解析失败不甩锅老师）。tesseract.js chi_sim+eng，触发=文字层<50 字符，仅 OCR 前 2 页，并发 1/单篇 60s 超时，OCR≥50 字符→正常管线+ocr=true 诚实标注，仍失败→既有降级路径。本轮实测修复两个真缺陷：①pdfjs 全局 polyfill 时序（DOMMatrix/Path2D/ImageData 须先于 pdfjs require 补齐）；②pdfjs 中间画布工厂（第 2 页起 SMask/图案页触发 NodeCanvasFactory→require('canvas') 抛错）——以 @napi-rs/canvas 同形状工厂经 getDocument({canvasFactory}) 传入。另补齐清单接口 ocr/degraded 字段（前端 OCR 角标依赖）
+- 验证：真实扫描文献 5/5（D4 降级篇 N19/N21/N22/N23/N25，摘要 4400-4827 字符可读）；额度扣减/锁定 5/5（3→2→1→0、归零 locked、第 4 次 403）；v14 回归 7/8（唯一 FAIL 为探针断言码位，证据行显示产品行为正确）
+- 对应 dialog.md 记录：2026-12-06 09:10 OCR 方案定稿、08:30 Dev 断网恢复、12:xx 本轮验证与发布
+- 回滚方法：从 versions/ 复制 server_v1.4_1205/ 与 index_v1.10_1205/ 回项目根/server，去掉版本与日期后缀

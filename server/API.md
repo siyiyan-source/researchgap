@@ -1,6 +1,6 @@
 # ResearchGap v2 服务端 API 契约（server/API.md）
 
-> 版本 v1.4（2026-12-06）。v1.4：①重试解析 422 消息分级（首次=瞬态可重试；第二次仍失败 permanent=true 永久口径，papers.reparse_fails≥2 持久标记、前端禁用重试按钮）；②papers 列表返回 reparse_fails；③PDF 上传响应附 has_text（前端增量清单行即时可用）。v1.3：评审账号免费次数机制（review_code/PLATFORM_KEY/REVIEW_CODES/REVIEW_QUOTA，锁定 403 优先于一切 Key 路径）。v1.2：multipart 文件名乱码修复（fixFilename，仅对新增生效）。v1.1：降级篇「重试解析」（POST reparse，pdfraw 留存机制）。v1.0：ckptGate 已确认检查。v0.2–v0.9 历史变更见快照链与记录（幂等列迁移/400 归一/确认点竞态 N2/sleep 导入/abort 空值防御/skipCkpt/恢复分支标记补齐）。前端以本文档为唯一对接依据。
+> 版本 v1.5（2026-12-06）。v1.5：扫描件 OCR 兜底——文字层不足（<50 有效字符）自动对前两页做 tesseract.js OCR（chi_sim+eng，并发 1/单篇 60s 超时）；成功则正常进管线，papers.ocr=true 与证据卡标注「OCR 提取（准确率略低，建议核对）」；OCR 仍不足走既有降级路径。新增依赖 tesseract.js + @napi-rs/canvas（Node 端渲染必需，预编译二进制）。v1.4：重试解析 422 消息分级 + reparse_fails + 上传响应 has_text。v1.3：评审账号免费次数机制。v1.2：文件名乱码修复。v1.1：降级篇「重试解析」。v1.0：ckptGate 已确认检查。v0.2–v0.9 历史变更见快照链与记录。前端以本文档为唯一对接依据。
 > Base URL：`https://<render-service>.onrender.com`；本地 `http://localhost:3000`。
 > 除 `/api/health` 外，所有接口需带请求头 `Authorization: Bearer <token>`（登录获得）。
 
@@ -78,8 +78,8 @@ Key 以 AES-256-GCM 加密存 `api_keys(key_enc/iv/tag)`，主密钥为环境变
 响应 `[{ "id","name","created_at","paper_count","last_task_status","last_task_id" }]`（不含软删除）
 
 ### GET /api/projects/:id
-响应 `{ "id","name","created_at", "papers": [{ "id","title","source_type","lang","size","status","abstract","has_text","reparse_fails" }], "task": {"id","status","stage","started_at","finished_at"} | null }`
-（`has_text` 表示 PDF 正文文本是否暂存可用；`status`：已接收/已解析/已降级/抽取中/已抽取；`reparse_fails`：重试解析失败次数，≥2=永久性扫描件判定，前端禁用重试按钮）
+响应 `{ "id","name","created_at", "papers": [{ "id","title","source_type","lang","size","status","abstract","has_text","reparse_fails","ocr" }], "task": {"id","status","stage","started_at","finished_at"} | null }`
+（`has_text` 表示 PDF 正文文本是否暂存可用；`status`：已接收/已解析/已降级/抽取中/已抽取；`reparse_fails`：重试解析失败次数，≥2=永久性扫描件判定，前端禁用重试按钮；`ocr`=true 表示文本来自扫描件 OCR 兜底，准确率略低）
 
 ### DELETE /api/projects/:id —— 软删除
 `{ "ok": true, "note": "已软删除；30 天后彻底删除…" }`（PRD §7 级联规则；30 天硬删由后续定时任务实现）
@@ -115,6 +115,7 @@ Key 以 AES-256-GCM 加密存 `api_keys(key_enc/iv/tag)`，主密钥为环境变
 ### POST /api/projects/:id/papers/:paperId/reparse —— 降级篇重试解析（v1.1）
 - 前置：归属校验；仅 `source_type="PDF 全文"` 的降级篇可用。
 - 解析失败的 PDF 原文以 `pdfraw:` 前缀留存于 file_ref（上传时即留存）；任务进入终态时随全部 file_ref 统一清理（隐私策略）。
+- v1.5：重解析走统一提取入口（文字层解析 → OCR 兜底前两页）——此前因超时/服务波动失败的篇可能经 OCR 成功；OCR 成功时返回 `ocr:true` 并按「OCR 提取」标注。
 - 响应：
   - 200 `{ "id","title","status":"已解析","note":"重新解析成功：已完成的分析不追溯，该篇将参与下一次分析" }`（file_ref 换为提取文本、abstract=提取文本截断 ≤5000 字符入库）；
   - 410 `{ "error": "原文件已按隐私策略清理，请删除该篇后重新上传" }`（任务终态已清理）；
@@ -224,7 +225,8 @@ Key 以 AES-256-GCM 加密存 `api_keys(key_enc/iv/tag)`，主密钥为环境变
 6. **免费额度计次未实现**（P1-1/F10 本批不含）：start 入口已留接入点注释。
 7. **熔断 continue 后不再重复暂停确认点**（v0.9/I26）：step 模式下若熔断打断在确认点之前的阶段（如抽取段），continue 恢复时置 `skipCkpt`，余程各确认点自动通过——恢复即视为用户已确认继续；否则任务会立即重回 paused_ck 等确认点①，与「continue 后跑完」的契约预期冲突。前端 MVP 在该场景会再次弹出确认点①，属有意偏差。
 8. **BibTeX/DOI 解析位置**：与前端一致为本地字段级解析（不经外部 API）；DOI 元数据补全由前端主动调用 /api/lookup 后经 POST /papers 重建题录。
-9. **评审账号（v1.3）边界**：①Key 路径不互通——review 任务全程用 PLATFORM_KEY，普通任务全程用 BYOK，互不混用；②locked 只在 start 拦截（403），已有暂停任务的 confirm/breaker-continue 恢复不扣额度、review 账号恢复仍走平台 Key（可恢复既有任务但无法发起新任务）；③锁定彻底——locked 后自填 BYOK Key 也不能启动（locked 优先于一切 Key 路径，按用户「彻底锁定」要求）；④额度只在启动成功时扣（管线失败/终止不扣不返还，鼓励重试）；⑤REVIEW_CODES 未配置时机制整体关闭，注册流程与普通账号完全一致。
+9. **扫描件 OCR 兜底（v1.5）权衡留痕**：①tesseract.js 中文（chi_sim+eng）准确率低于云 OCR——摘要/要点场景可接受，所有 OCR 卡与清单行均标注「准确率略低，建议核对」；②Render 免费层 0.1 CPU——OCR 全局限并发 1、单篇 60 秒超时（超时按降级题录处理，不阻塞其他篇）；③语言包首次经 CDN 加载约 15MB——首个扫描件额外 15–30 秒，之后进程内缓存；④仅 OCR 第 1–2 页（摘要通常在首页），控时控成本；⑤仅对文字层不足（<50 有效字符）的 PDF 触发，正常 PDF 零开销；⑥页面栅格化使用 @napi-rs/canvas 预编译二进制（Node 端 pdfjs 渲染必需 canvas 实现，Render 免编译可用）。
+10. **评审账号（v1.3）边界**：①Key 路径不互通——review 任务全程用 PLATFORM_KEY，普通任务全程用 BYOK，互不混用；②locked 只在 start 拦截（403），已有暂停任务的 confirm/breaker-continue 恢复不扣额度、review 账号恢复仍走平台 Key（可恢复既有任务但无法发起新任务）；③锁定彻底——locked 后自填 BYOK Key 也不能启动（locked 优先于一切 Key 路径，按用户「彻底锁定」要求）；④额度只在启动成功时扣（管线失败/终止不扣不返还，鼓励重试）；⑤REVIEW_CODES 未配置时机制整体关闭，注册流程与普通账号完全一致。
 
 ## 附录 C：环境变量
 

@@ -67,7 +67,9 @@ async function initSchema() {
     file_ref   TEXT,
     /* v1.4：重试解析连续失败计数——第 2 次 422 失败判定为永久性（扫描件/无文字层），
      * 前端据此禁用该篇重试按钮，避免对真扫描件无限重试 */
-    reparse_fails INTEGER NOT NULL DEFAULT 0
+    reparse_fails INTEGER NOT NULL DEFAULT 0,
+    /* v1.5：OCR 兜底标记——该篇文本由 tesseract.js 从扫描件图像提取（准确率略低，前端/结果标注建议核对） */
+    ocr        BOOLEAN NOT NULL DEFAULT false
   )`);
 
   await q(`CREATE TABLE IF NOT EXISTS tasks (
@@ -102,6 +104,7 @@ async function initSchema() {
   await q(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`);
   await q(`ALTER TABLE papers ADD COLUMN IF NOT EXISTS file_ref TEXT`);
   await q(`ALTER TABLE papers ADD COLUMN IF NOT EXISTS reparse_fails INTEGER NOT NULL DEFAULT 0`);
+  await q(`ALTER TABLE papers ADD COLUMN IF NOT EXISTS ocr BOOLEAN NOT NULL DEFAULT false`);
   await q(`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS config JSONB DEFAULT '{}'`);
   await q(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS error TEXT`);
   /* v1.3 评审账号列（旧库幂等补齐） */

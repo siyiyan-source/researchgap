@@ -1,5 +1,6 @@
 # 密钥与环境（严禁入库）
 .rg-review/
+server/*.traineddata
 *.key
 .env
 # 本地运行产物

@@ -1016,7 +1016,7 @@ function renderLit(){if(!CURRENT)return;
   <tr class="detail-row hidden" id="dr${i}"><td colspan="7"><div class="detail-grid">
    <span>完整标题：<b>${esc(r.title)}</b></span><span>来源类型：<b>${esc(r.source_type)}</b></span><span>语种：<b>${esc(r.lang)}</b></span><span>大小：<b>${esc(r.size)}</b></span>
    <span style="max-width:420px">摘要：<b>${r.abstract?esc(r.abstract.slice(0,80))+(r.abstract.length>80?"…":""):"（无，分析时将降级为题录卡）"}</b></span>
-   <span>正文文本：<b>${r.has_text?(degraded?(perm?"扫描件（无文字层），重试无法提取文本——建议使用「粘贴摘要」入口手动补全":"解析失败但原文已留存：可点「重试解析」；任务终态后按隐私策略清理"):"已由服务端解析暂存（任务终态后清除）"):"无（降级为题录模式）"}</b></span>
+   <span>正文文本：<b>${r.has_text?(degraded?(perm?"扫描件（无文字层），重试无法提取文本——建议使用「粘贴摘要」入口手动补全":"解析失败但原文已留存：可点「重试解析」；任务终态后按隐私策略清理"):(r.ocr?"OCR 提取（准确率略低，建议核对；任务终态后清除）":"已由服务端解析暂存（任务终态后清除）")):"无（降级为题录模式）"}</b></span>
    ${scanNote}</div></td></tr>`}).join("")}
 function toggleDetail(i){$("dr"+i).classList.toggle("hidden")}
 async function delRow(i){const pp=CURRENT&&CURRENT.papers[i];if(!pp)return;
@@ -1060,8 +1060,8 @@ function uploadOne(file){return new Promise(resolve=>{
  const bar=$("uplBar");
  xhr.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);
   bar.style.width=Math.min(p,95)+"%";
-  if(p>=100){$("uplState").textContent="服务端解析中…（全文解析，最长约 45 秒）"}}};
- xhr.upload.onload=()=>{bar.style.width="95%";$("uplState").textContent="服务端解析中…（全文解析，最长约 45 秒）"};
+  if(p>=100){$("uplState").textContent="服务端解析中…（全文解析；扫描件将自动尝试 OCR，最长约 2 分钟）"}}};
+ xhr.upload.onload=()=>{bar.style.width="95%";$("uplState").textContent="服务端解析中…（全文解析；扫描件将自动尝试 OCR，最长约 2 分钟）"};
  xhr.onload=()=>{bar.style.width="100%";
   let d=null;try{d=JSON.parse(xhr.responseText)}catch(e){}
   if(xhr.status>=200&&xhr.status<300)resolve({ok:true,paper:d});
@@ -1757,7 +1757,7 @@ function renderThemePanel(i){const R=RES,c=R.themes[i];if(!c)return;
   ${gInTheme.length?`<div class="e-sec">缺口关联</div>${gInTheme.map(g=>`<p style="font-size:12.5px;color:var(--txt2);line-height:1.7">· <b style="color:var(--pri)">G${(R.gaps||[]).indexOf(g)+1}</b> ${esc(g.title)}</p>`).join("")}`:""}
   <div class="e-sec">聚类内文献</div>
   ${c.papers.map(t=>{const cc=matchCard(R.cards,t);
-   return `<div class="cite"><div class="q"><b>${esc(t)}</b></div><div class="src">${cc?(cc.degraded?"题录卡（降级）":"证据卡："+esc(cc.evidence_sentence||"").slice(0,80)):""}</div></div>`}).join("")}`}
+   return `<div class="cite"><div class="q"><b>${esc(t)}</b></div><div class="src">${cc?(cc.degraded?"题录卡（降级）":"证据卡"+(cc.ocr?"（OCR 提取，准确率略低，建议核对）":"")+"："+esc(cc.evidence_sentence||"").slice(0,80)):""}</div></div>`}).join("")}`}
 function toggleResPanel(){const w=$("resWork");
  w.classList.toggle("panel-open");w.classList.toggle("panel-closed");
  document.body.classList.toggle("panel-open",w.classList.contains("panel-open"))}
